@@ -1116,10 +1116,15 @@ private fun RecentsRowContent(
                             }
                         }
                         Text(
-                            text = if (call.durationSeconds > 0L) item.formattedDuration else stringResource(R.string.recents_duration_zero),
+                            text = when {
+                                call.durationSeconds > 0L -> item.formattedDuration
+                                call.callType == CallTypeCompat.BLOCKED -> stringResource(R.string.recents_type_blocked)
+                                else -> stringResource(R.string.recents_duration_zero)
+                            },
                             style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     if (call.hasNote && item.notePreview.isNullOrBlank()) {
@@ -1155,10 +1160,13 @@ private fun RecentsRowContent(
             }
 
             if (isUnknownCaller && !inMultiSelect && call.number.isNotBlank()) {
-                IconButton(onClick = {
-                    OneDialHaptics.tick(haptic, hapticsEnabled)
-                    onCopyNumber()
-                }) {
+                IconButton(
+                    onClick = {
+                        OneDialHaptics.tick(haptic, hapticsEnabled)
+                        onCopyNumber()
+                    },
+                    modifier = Modifier.size(36.dp)
+                ) {
                     Icon(
                         imageVector = OneDialIcons.vector(OneDialIcons.ContentCopy),
                         contentDescription = stringResource(R.string.action_copy),

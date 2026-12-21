@@ -2,6 +2,7 @@ package com.example.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -225,9 +226,13 @@ fun OneDialTheme(
             shapes = OneDialShapes.copy(
                 large = androidx.compose.foundation.shape.RoundedCornerShape(clampedRadius),
                 medium = androidx.compose.foundation.shape.RoundedCornerShape((cardCornerRadiusDp - 6).coerceAtLeast(6).dp)
-            ),
-            content = content
-        )
+            )
+        ) {
+            CompositionLocalProvider(
+                LocalContentColor provides colorScheme.onBackground,
+                content = content
+            )
+        }
     }
 }
 
