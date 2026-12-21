@@ -17,6 +17,8 @@ captures/
 .DS_Store
 Thumbs.db
 .android-preview/
+.aistudio/
+.build-outputs/
 
 # Local config, secrets & API keys
 local.properties
@@ -30,11 +32,13 @@ firebase-debug.log
 # Keystores & signing credentials
 *.jks
 *.keystore
+*.keystore.base64
 *.p12
 *.pfx
 *.pem
 *.key
 debug.keystore
+debug.keystore.base64
 
 # Diagnostics & crash dumps
 *.hprof
