@@ -92,7 +92,7 @@ AuraDial intentionally avoids heavy frameworks and runtime bloat:
 
 | Component | Version / Library |
 | :--- | :--- |
-| Language & JVM | Kotlin `2.4.21` · Java `11` bytecode (`JDK 17` in CI) |
+| Language & JVM | Kotlin `2.4.21` · Java `11` bytecode (`JDK 21` in CI) |
 | Android SDK | `minSdk 24` · `compileSdk 37` · `targetSdk 37` |
 | UI & Motion | Jetpack Compose BOM `2026.06.01` · Material 3 · Custom `OneDialMotion` |
 | Local Storage | Room `2.7.0` (KSP) · Preferences DataStore `1.1.7` |
