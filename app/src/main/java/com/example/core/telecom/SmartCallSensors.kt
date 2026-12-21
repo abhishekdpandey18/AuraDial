@@ -155,13 +155,13 @@ object SimulatedCallController {
         CallStateHolder.updateState(current.copy(audioRoute = route))
     }
 
-    fun endSimulated() {
+    fun endSimulated(suppressPostCall: Boolean = false) {
         val current = CallStateHolder.callState.value
         val number = current.number
         val name = current.displayName
         _isSimulatedCall.value = false
         CallStateHolder.updateState(current.copy(hasCall = false, state = Call.STATE_DISCONNECTED))
-        if (number.isNotBlank()) {
+        if (!suppressPostCall && number.isNotBlank()) {
             _postCallNumber.value = number to name.ifBlank { number }
         }
     }

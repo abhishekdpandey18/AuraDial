@@ -482,4 +482,7 @@
     <string name="diag_perm_contacts">Contacts permission</string>
     <string name="diag_perm_call_log">Call log permission</string>
     <string name="diag_perm_call_phone">Call phone permission</string>
+    <string name="contacts_fav_reorder">Reorder</string>
+    <string name="speed_dial_change">Change</string>
+    <string name="error_no_app_available">No compatible app installed</string>
 </resources>

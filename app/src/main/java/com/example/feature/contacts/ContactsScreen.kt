@@ -29,7 +29,9 @@ import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -138,7 +140,7 @@ class ContactsViewModel(
 
     val uiState: StateFlow<ContactsUiState> = combine(
         container.contactsRepository.contactsFlow,
-        searchQuery.debounce(180L),
+        searchQuery.debounce { q -> if (q.isEmpty()) 0L else 180L },
         container.customizationRepository.stateFlow,
         isSearchActive,
         permissionGranted
@@ -399,6 +401,7 @@ fun ContactsScreen(
     var showDuplicatesDialog by remember { mutableStateOf(false) }
     var reorderFavoritesMode by remember { mutableStateOf(false) }
     var activeFastScrollLetter by remember { mutableStateOf<String?>(null) }
+    var swipeConfirmTarget by remember { mutableStateOf<Pair<SwipeAction, ContactModel>?>(null) }
 
     val showCompactTitle by remember {
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 120 }
@@ -668,9 +671,12 @@ fun ContactsScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.semantics { heading() }
                                     )
-                                    if (state.favorites.size >= 2) {
+                                    if (state.favorites.size >= 2 && state.customization.favoritesLayout == FavoritesLayout.HORIZONTAL) {
                                         TextButton(onClick = { reorderFavoritesMode = !reorderFavoritesMode }) {
-                                            Text(if (reorderFavoritesMode) stringResource(R.string.action_save) else stringResource(R.string.action_edit_contact).take(4))
+                                            Text(
+                                                if (reorderFavoritesMode) stringResource(R.string.action_save)
+                                                else stringResource(R.string.contacts_fav_reorder)
+                                            )
                                         }
                                     }
                                 }
@@ -773,7 +779,13 @@ fun ContactsScreen(
                                     index == section.contacts.lastIndex,
                                     extended.cardCornerRadius
                                 )
-                                Box(modifier = Modifier.padding(start = 16.dp, top = 1.dp, bottom = 1.dp)) {
+                                Box(
+                                    modifier = Modifier.padding(
+                                        start = if (showScroller && scrollerPos == FastScrollerPosition.LEFT) 4.dp else 16.dp,
+                                        top = 1.dp,
+                                        bottom = 1.dp
+                                    )
+                                ) {
                                     SwipeableOneUiRow(
                                         rightAction = state.customization.swipeRightAction,
                                         leftAction = state.customization.swipeLeftAction,
@@ -782,13 +794,23 @@ fun ContactsScreen(
                                         shape = shape,
                                         containerColor = MaterialTheme.colorScheme.surface,
                                         onRightAction = {
-                                            viewModel.executeAction(state.customization.swipeRightAction, contact.phoneNumber) { num ->
-                                                onOpenNoteForNumber(num, contact.displayName)
+                                            val action = state.customization.swipeRightAction
+                                            if (state.customization.confirmBeforeSwipeCall && isContactCallAction(action)) {
+                                                swipeConfirmTarget = action to contact
+                                            } else {
+                                                viewModel.executeAction(action, contact.phoneNumber) { num ->
+                                                    onOpenNoteForNumber(num, contact.displayName)
+                                                }
                                             }
                                         },
                                         onLeftAction = {
-                                            viewModel.executeAction(state.customization.swipeLeftAction, contact.phoneNumber) { num ->
-                                                onOpenNoteForNumber(num, contact.displayName)
+                                            val action = state.customization.swipeLeftAction
+                                            if (state.customization.confirmBeforeSwipeCall && isContactCallAction(action)) {
+                                                swipeConfirmTarget = action to contact
+                                            } else {
+                                                viewModel.executeAction(action, contact.phoneNumber) { num ->
+                                                    onOpenNoteForNumber(num, contact.displayName)
+                                                }
                                             }
                                         },
                                         onAddNoteAccessibilityAction = {
@@ -929,10 +951,21 @@ fun ContactsScreen(
         }
     }
 
-    selectedContact?.let { contact ->
-        val notes by viewModel.observeNotesFor(contact.phoneNumber).collectAsStateWithLifecycle(initialValue = emptyList())
-        val customTheme by viewModel.observeCallThemeFor(contact.phoneNumber).collectAsStateWithLifecycle(initialValue = null)
-        val initialPreferredSim by viewModel.getPreferredSimFlow(contact.phoneNumber).collectAsStateWithLifecycle(initialValue = null)
+    selectedContact?.let { selected ->
+        val contact = remember(selected.contactId, state.sections, state.favorites) {
+            state.favorites.firstOrNull { it.contactId == selected.contactId }
+                ?: state.sections.asSequence().flatMap { it.contacts.asSequence() }.firstOrNull { it.contactId == selected.contactId }
+                ?: selected
+        }
+        val notes by remember(contact.phoneNumber) {
+            viewModel.observeNotesFor(contact.phoneNumber)
+        }.collectAsStateWithLifecycle(initialValue = emptyList())
+        val customTheme by remember(contact.phoneNumber) {
+            viewModel.observeCallThemeFor(contact.phoneNumber)
+        }.collectAsStateWithLifecycle(initialValue = null)
+        val initialPreferredSim by remember(contact.phoneNumber) {
+            viewModel.getPreferredSimFlow(contact.phoneNumber)
+        }.collectAsStateWithLifecycle(initialValue = null)
         var preferredSim by remember(contact.phoneNumber, initialPreferredSim) { mutableStateOf(initialPreferredSim) }
 
         ContactProfileSheet(
@@ -1007,6 +1040,33 @@ fun ContactsScreen(
             onDismiss = { showDuplicatesDialog = false }
         )
     }
+
+    swipeConfirmTarget?.let { (action, contact) ->
+        AlertDialog(
+            onDismissRequest = { swipeConfirmTarget = null },
+            title = { Text(stringResource(R.string.recents_swipe_confirm_title)) },
+            text = { Text(stringResource(R.string.recents_swipe_confirm_body, contact.displayName)) },
+            confirmButton = {
+                Button(onClick = {
+                    swipeConfirmTarget = null
+                    viewModel.executeAction(action, contact.phoneNumber) { num ->
+                        onOpenNoteForNumber(num, contact.displayName)
+                    }
+                }) {
+                    Text(stringResource(R.string.action_call))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { swipeConfirmTarget = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+}
+
+private fun isContactCallAction(action: SwipeAction): Boolean {
+    return action == SwipeAction.CALL || action == SwipeAction.SIM_1_CALL || action == SwipeAction.SIM_2_CALL
 }
 
 @Composable

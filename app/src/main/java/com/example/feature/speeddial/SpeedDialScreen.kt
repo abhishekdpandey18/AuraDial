@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,8 +21,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
@@ -55,6 +59,7 @@ import com.example.core.ui.amoledHairlineBorder
 import com.example.ui.theme.OneDialThemeTokens
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SpeedDialScreen(
     container: AppContainer,
@@ -72,6 +77,7 @@ fun SpeedDialScreen(
 
     val assignedTemplate = stringResource(R.string.speed_dial_assigned)
     val clearedTemplate = stringResource(R.string.speed_dial_cleared)
+    val noAppMsg = stringResource(R.string.error_no_app_available)
 
     Column(
         modifier = Modifier
@@ -108,6 +114,8 @@ fun SpeedDialScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -256,10 +264,15 @@ fun SpeedDialScreen(
                         style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         AssistChip(
                             onClick = {
-                                container.dialerController.openWhatsApp(slot.phoneNumber)
+                                if (!container.dialerController.openWhatsApp(slot.phoneNumber)) {
+                                    onShowSnackbar(noAppMsg)
+                                }
                                 actionTarget = null
                             },
                             label = { Text(stringResource(R.string.action_whatsapp)) }
@@ -272,7 +285,7 @@ fun SpeedDialScreen(
                                         Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/$digits"))
                                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                     )
-                                }
+                                }.onFailure { onShowSnackbar(noAppMsg) }
                                 actionTarget = null
                             },
                             label = { Text(stringResource(R.string.speed_dial_telegram)) }
@@ -285,7 +298,7 @@ fun SpeedDialScreen(
                                         Intent(Intent.ACTION_VIEW, Uri.parse("sgnl://signal.me/#p/$digits"))
                                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                     )
-                                }
+                                }.onFailure { onShowSnackbar(noAppMsg) }
                                 actionTarget = null
                             },
                             label = { Text(stringResource(R.string.speed_dial_signal)) }
@@ -322,7 +335,7 @@ fun SpeedDialScreen(
                             actionTarget = null
                         }
                     ) {
-                        Text(stringResource(R.string.action_edit_contact).take(6))
+                        Text(stringResource(R.string.speed_dial_change))
                     }
                 }
             }

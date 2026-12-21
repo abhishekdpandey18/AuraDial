@@ -1,6 +1,7 @@
 package com.example.core.data.system
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.database.ContentObserver
@@ -8,6 +9,8 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.CallLog
 import android.provider.ContactsContract
+import android.telecom.TelecomManager
+import android.telephony.SubscriptionManager
 import androidx.core.content.ContextCompat
 import com.example.core.data.local.CachedCallLogEntity
 import com.example.core.data.local.CachedContactEntity
@@ -78,8 +81,7 @@ class SystemDataSyncer(private val context: Context) {
      */
     fun readSystemContacts(): List<CachedContactEntity> {
         if (!hasContactsPermission()) return emptyList()
-        val results = mutableListOf<CachedContactEntity>()
-        val seenKeys = mutableSetOf<String>()
+        val byContactId = LinkedHashMap<Long, Pair<Boolean, CachedContactEntity>>()
 
         val projection = arrayOf(
             ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
@@ -89,7 +91,8 @@ class SystemDataSyncer(private val context: Context) {
             ContactsContract.CommonDataKinds.Phone.PHOTO_THUMBNAIL_URI,
             ContactsContract.CommonDataKinds.Phone.STARRED,
             ContactsContract.CommonDataKinds.Phone.TYPE,
-            ContactsContract.CommonDataKinds.Phone.LABEL
+            ContactsContract.CommonDataKinds.Phone.LABEL,
+            ContactsContract.CommonDataKinds.Phone.IS_PRIMARY
         )
 
         context.contentResolver.query(
@@ -107,15 +110,17 @@ class SystemDataSyncer(private val context: Context) {
             val starredIdx = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.STARRED)
             val typeIdx = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.TYPE)
             val labelIdx = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.LABEL)
+            val primaryIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.IS_PRIMARY)
 
             while (cursor.moveToNext()) {
                 val contactId = cursor.getLong(idIdx)
                 val number = cursor.getString(numberIdx).orEmpty().trim()
                 if (number.isEmpty()) continue
-                val normalized = PhoneNumberNormalizer.normalize(number)
-                val dedupeKey = "${contactId}_$normalized"
-                if (!seenKeys.add(dedupeKey)) continue
+                val isPrimary = primaryIdx >= 0 && cursor.getInt(primaryIdx) == 1
+                val existing = byContactId[contactId]
+                if (existing != null && (existing.first || !isPrimary)) continue
 
+                val normalized = PhoneNumberNormalizer.normalize(number)
                 val displayName = cursor.getString(nameIdx).orEmpty().ifBlank { number }
                 val phoneType = cursor.getInt(typeIdx)
                 val customLabel = cursor.getString(labelIdx)
@@ -125,23 +130,21 @@ class SystemDataSyncer(private val context: Context) {
                     customLabel
                 )?.toString()
 
-                results.add(
-                    CachedContactEntity(
-                        contactId = contactId,
-                        lookupKey = cursor.getString(lookupIdx).orEmpty(),
-                        displayName = displayName,
-                        phoneNumber = number,
-                        normalizedNumber = normalized,
-                        t9Key = T9SearchEngine.toT9Key(displayName),
-                        photoUri = cursor.getString(photoIdx),
-                        isStarred = cursor.getInt(starredIdx) == 1,
-                        label = typeLabel,
-                        isSample = false
-                    )
+                byContactId[contactId] = isPrimary to CachedContactEntity(
+                    contactId = contactId,
+                    lookupKey = cursor.getString(lookupIdx).orEmpty(),
+                    displayName = displayName,
+                    phoneNumber = number,
+                    normalizedNumber = normalized,
+                    t9Key = T9SearchEngine.toT9Key(displayName),
+                    photoUri = cursor.getString(photoIdx),
+                    isStarred = cursor.getInt(starredIdx) == 1,
+                    label = typeLabel,
+                    isSample = false
                 )
             }
         }
-        return results
+        return byContactId.values.map { it.second }
     }
 
     /**
@@ -150,6 +153,7 @@ class SystemDataSyncer(private val context: Context) {
     fun readSystemCallLogs(limit: Int = 500): List<CachedCallLogEntity> {
         if (!hasCallLogPermission()) return emptyList()
         val results = mutableListOf<CachedCallLogEntity>()
+        val accountToSlot = buildAccountSlotMap()
 
         val projection = arrayOf(
             CallLog.Calls._ID,
@@ -181,7 +185,7 @@ class SystemDataSyncer(private val context: Context) {
                 val id = cursor.getLong(idIdx)
                 val number = cursor.getString(numberIdx).orEmpty()
                 val accountId = cursor.getString(accountIdx).orEmpty()
-                val simIndex = if (accountId.contains("2")) 1 else 0
+                val simIndex = resolveSimSlotIndex(accountId, accountToSlot)
                 results.add(
                     CachedCallLogEntity(
                         callId = id,
@@ -208,6 +212,7 @@ class SystemDataSyncer(private val context: Context) {
     fun readSystemCallLogsSince(sinceId: Long, limit: Int = 200): List<CachedCallLogEntity> {
         if (!hasCallLogPermission()) return emptyList()
         val results = mutableListOf<CachedCallLogEntity>()
+        val accountToSlot = buildAccountSlotMap()
         val projection = arrayOf(
             CallLog.Calls._ID,
             CallLog.Calls.NUMBER,
@@ -237,7 +242,7 @@ class SystemDataSyncer(private val context: Context) {
                 val id = cursor.getLong(idIdx)
                 val number = cursor.getString(numberIdx).orEmpty()
                 val accountId = cursor.getString(accountIdx).orEmpty()
-                val simIndex = if (accountId.contains("2")) 1 else 0
+                val simIndex = resolveSimSlotIndex(accountId, accountToSlot)
                 results.add(
                     CachedCallLogEntity(
                         callId = id,
@@ -261,7 +266,7 @@ class SystemDataSyncer(private val context: Context) {
     /**
      * Reads current system CallLog IDs to reconcile externally deleted entries.
      */
-    fun readSystemCallLogIds(limit: Int = 500): Set<Long> {
+    fun readSystemCallLogIds(limit: Int = Int.MAX_VALUE): Set<Long> {
         if (!hasCallLogPermission()) return emptySet()
         val ids = HashSet<Long>()
         context.contentResolver.query(
@@ -279,6 +284,38 @@ class SystemDataSyncer(private val context: Context) {
             }
         }
         return ids
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun buildAccountSlotMap(): Map<String, Int> {
+        val hasPhoneState = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.READ_PHONE_STATE
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!hasPhoneState) return emptyMap()
+        return runCatching {
+            val subscriptionManager = context.getSystemService(SubscriptionManager::class.java)
+            val telecomManager = context.getSystemService(TelecomManager::class.java)
+            val subscriptions = subscriptionManager?.activeSubscriptionInfoList.orEmpty().sortedBy { it.simSlotIndex }
+            val accounts = telecomManager?.callCapablePhoneAccounts.orEmpty()
+            val map = HashMap<String, Int>(accounts.size * 2)
+            subscriptions.forEachIndexed { idx, sub ->
+                val subIdStr = sub.subscriptionId.toString()
+                val matched = accounts.firstOrNull { acct ->
+                    acct.id == subIdStr || acct.id.endsWith(subIdStr)
+                } ?: accounts.getOrNull(idx)
+                if (matched != null) {
+                    map[matched.id] = sub.simSlotIndex.coerceAtLeast(0)
+                }
+            }
+            map
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun resolveSimSlotIndex(accountId: String, accountToSlot: Map<String, Int>): Int {
+        if (accountId.isBlank()) return 0
+        accountToSlot[accountId]?.let { return it }
+        return if (accountId == "2" || accountId.equals("sim2", ignoreCase = true) || accountId.endsWith("_2")) 1 else 0
     }
 
     fun deleteSystemCallLogByIds(callIds: List<Long>) {

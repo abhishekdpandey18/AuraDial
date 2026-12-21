@@ -44,6 +44,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,7 +53,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -61,6 +65,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.core.domain.CallAnswerStyle
 import com.example.core.domain.CallAvatarLayout
@@ -250,27 +256,44 @@ fun InCallScreenContent(
                 )
             }
 
-            Spacer(modifier = Modifier.height(if (isPreview) 10.dp else 22.dp))
+            Spacer(modifier = Modifier.height(if (isPreview) 6.dp else 22.dp))
 
             when (customization.callAvatarLayout) {
                 CallAvatarLayout.LARGE_CIRCLE -> {
+                    val avatarSize = if (isPreview) 50.dp else 104.dp
                     Box(
                         modifier = Modifier
-                            .size(if (isPreview) 64.dp else 104.dp)
+                            .size(avatarSize)
                             .clip(CircleShape)
                             .background(Color.White.copy(alpha = 0.16f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = PhoneNumberNormalizer.initialsFor(displayTitle),
-                            style = if (isPreview) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.displaySmall,
+                            style = if (isPreview) MaterialTheme.typography.titleLarge else MaterialTheme.typography.displaySmall,
                             color = Color.White
                         )
+                        if (!state.photoUri.isNullOrBlank()) {
+                            val context = LocalContext.current
+                            AsyncImage(
+                                model = remember(state.photoUri) {
+                                    ImageRequest.Builder(context)
+                                        .data(state.photoUri)
+                                        .crossfade(false)
+                                        .build()
+                                },
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(avatarSize)
+                                    .clip(CircleShape)
+                            )
+                        }
                     }
-                    Spacer(modifier = Modifier.height(if (isPreview) 8.dp else 16.dp))
+                    Spacer(modifier = Modifier.height(if (isPreview) 6.dp else 16.dp))
                     Text(
                         text = displayTitle,
-                        style = if (isPreview) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
+                        style = if (isPreview) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium,
                         color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -282,9 +305,10 @@ fun InCallScreenContent(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        val avatarSize = if (isPreview) 36.dp else 52.dp
                         Box(
                             modifier = Modifier
-                                .size(if (isPreview) 40.dp else 52.dp)
+                                .size(avatarSize)
                                 .clip(CircleShape)
                                 .background(Color.White.copy(alpha = 0.16f)),
                             contentAlignment = Alignment.Center
@@ -294,6 +318,22 @@ fun InCallScreenContent(
                                 style = MaterialTheme.typography.titleMedium,
                                 color = Color.White
                             )
+                            if (!state.photoUri.isNullOrBlank()) {
+                                val context = LocalContext.current
+                                AsyncImage(
+                                    model = remember(state.photoUri) {
+                                        ImageRequest.Builder(context)
+                                            .data(state.photoUri)
+                                            .crossfade(false)
+                                            .build()
+                                    },
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(avatarSize)
+                                        .clip(CircleShape)
+                                )
+                            }
                         }
                         Text(
                             text = displayTitle,
@@ -431,8 +471,8 @@ fun InCallScreenContent(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = if (isPreview) 10.dp else 18.dp),
-                                verticalArrangement = Arrangement.spacedBy(if (isPreview) 8.dp else 16.dp)
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = if (isPreview) 8.dp else 18.dp),
+                                verticalArrangement = Arrangement.spacedBy(if (isPreview) 6.dp else 16.dp)
                             ) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                                     CallControlTile(if (state.isMuted) OneDialIcons.MicOff else OneDialIcons.Mic, stringResource(R.string.incall_mute), state.isMuted, buttonShape, isPreview, onClick = onToggleMute)
@@ -473,17 +513,17 @@ fun InCallScreenContent(
                         ) {
                             CallControlTile(if (state.isMuted) OneDialIcons.MicOff else OneDialIcons.Mic, stringResource(R.string.incall_mute), state.isMuted, buttonShape, isPreview, onClick = onToggleMute)
                             CallControlTile(audioIcon, audioLabel, state.audioRoute != AudioRouteOption.EARPIECE, buttonShape, isPreview) { showAudioPicker = true }
-                            CallControlTile(if (state.isHolding) OneDialIcons.PlayArrow else OneDialIcons.Pause, stringResource(R.string.incall_hold), state.isHolding, buttonShape, isPreview, onClick = onToggleHold)
+                            CallControlTile(if (state.isHolding) OneDialIcons.PlayArrow else OneDialIcons.Pause, stringResource(if (state.isHolding) R.string.incall_resume else R.string.incall_hold), state.isHolding, buttonShape, isPreview, onClick = onToggleHold)
                             CallControlTile(OneDialIcons.EditNote, stringResource(R.string.incall_note), false, buttonShape, isPreview) { showNoteDialog = true }
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(if (isPreview) 10.dp else 22.dp))
+                Spacer(modifier = Modifier.height(if (isPreview) 8.dp else 22.dp))
 
                 Box(
                     modifier = Modifier
-                        .size(if (isPreview) 48.dp else 72.dp)
+                        .size(if (isPreview) 42.dp else 72.dp)
                         .clip(buttonShape)
                         .background(extended.missedRed)
                         .clickable(onClick = onEnd)
@@ -599,10 +639,15 @@ private fun OneUiSwipeAnswerControls(
     onDecline: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val answerDrag = remember { Animatable(0f) }
     val declineDrag = remember { Animatable(0f) }
+    val currentOnAnswer by rememberUpdatedState(onAnswer)
+    val currentOnDecline by rememberUpdatedState(onDecline)
     val size = if (compact) 46.dp else 68.dp
+    val thresholdPx = with(density) { (if (compact) 32.dp else 48.dp).toPx() }
+    val maxDragPx = with(density) { (if (compact) 64.dp else 96.dp).toPx() }
 
     Row(
         modifier = Modifier
@@ -613,25 +658,28 @@ private fun OneUiSwipeAnswerControls(
     ) {
         Box(
             modifier = Modifier
-                .offset { IntOffset(answerDrag.value.roundToInt(), 0) }
                 .size(size)
-                .clip(shape)
-                .background(accent)
-                .pointerInput(Unit) {
+                .pointerInput(thresholdPx, maxDragPx) {
                     detectHorizontalDragGestures(
                         onDragEnd = {
-                            if (answerDrag.value > 90f) {
+                            if (answerDrag.value >= thresholdPx) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onAnswer()
+                                currentOnAnswer()
                             }
+                            scope.launch { answerDrag.animateTo(0f, spring()) }
+                        },
+                        onDragCancel = {
                             scope.launch { answerDrag.animateTo(0f, spring()) }
                         },
                         onHorizontalDrag = { change, amount ->
                             change.consume()
-                            scope.launch { answerDrag.snapTo((answerDrag.value + amount).coerceIn(0f, 180f)) }
+                            scope.launch { answerDrag.snapTo((answerDrag.value + amount).coerceIn(0f, maxDragPx)) }
                         }
                     )
                 }
+                .offset { IntOffset(answerDrag.value.roundToInt(), 0) }
+                .clip(shape)
+                .background(accent)
                 .clickable(onClick = onAnswer)
                 .testTag("incall_answer_button"),
             contentAlignment = Alignment.Center
@@ -647,25 +695,28 @@ private fun OneUiSwipeAnswerControls(
 
         Box(
             modifier = Modifier
-                .offset { IntOffset(declineDrag.value.roundToInt(), 0) }
                 .size(size)
-                .clip(shape)
-                .background(red)
-                .pointerInput(Unit) {
+                .pointerInput(thresholdPx, maxDragPx) {
                     detectHorizontalDragGestures(
                         onDragEnd = {
-                            if (declineDrag.value < -90f) {
+                            if (declineDrag.value <= -thresholdPx) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onDecline()
+                                currentOnDecline()
                             }
+                            scope.launch { declineDrag.animateTo(0f, spring()) }
+                        },
+                        onDragCancel = {
                             scope.launch { declineDrag.animateTo(0f, spring()) }
                         },
                         onHorizontalDrag = { change, amount ->
                             change.consume()
-                            scope.launch { declineDrag.snapTo((declineDrag.value + amount).coerceIn(-180f, 0f)) }
+                            scope.launch { declineDrag.snapTo((declineDrag.value + amount).coerceIn(-maxDragPx, 0f)) }
                         }
                     )
                 }
+                .offset { IntOffset(declineDrag.value.roundToInt(), 0) }
+                .clip(shape)
+                .background(red)
                 .clickable(onClick = onDecline)
                 .testTag("incall_decline_button"),
             contentAlignment = Alignment.Center
@@ -686,6 +737,8 @@ private fun HorizontalAnswerSlider(
     val scope = rememberCoroutineScope()
     val offsetX = remember { Animatable(0f) }
     var trackWidthPx by remember { mutableFloatStateOf(300f) }
+    val currentOnAnswer by rememberUpdatedState(onAnswer)
+    val currentOnDecline by rememberUpdatedState(onDecline)
 
     Box(
         modifier = Modifier
@@ -711,17 +764,17 @@ private fun HorizontalAnswerSlider(
         val maxOffset = (trackWidthPx * 0.36f)
         Box(
             modifier = Modifier
-                .offset { IntOffset(offsetX.value.roundToInt(), 0) }
                 .size(if (compact) 38.dp else 50.dp)
-                .clip(CircleShape)
-                .background(Color.White)
                 .pointerInput(maxOffset) {
                     detectHorizontalDragGestures(
                         onDragEnd = {
                             when {
-                                offsetX.value >= maxOffset * 0.72f -> onAnswer()
-                                offsetX.value <= -maxOffset * 0.72f -> onDecline()
+                                offsetX.value >= maxOffset * 0.72f -> currentOnAnswer()
+                                offsetX.value <= -maxOffset * 0.72f -> currentOnDecline()
                             }
+                            scope.launch { offsetX.animateTo(0f, spring()) }
+                        },
+                        onDragCancel = {
                             scope.launch { offsetX.animateTo(0f, spring()) }
                         },
                         onHorizontalDrag = { change, amount ->
@@ -731,7 +784,10 @@ private fun HorizontalAnswerSlider(
                             }
                         }
                     )
-                },
+                }
+                .offset { IntOffset(offsetX.value.roundToInt(), 0) }
+                .clip(CircleShape)
+                .background(Color.White),
             contentAlignment = Alignment.Center
         ) {
             Icon(OneDialIcons.vector(OneDialIcons.PhoneInTalk), contentDescription = null, tint = Color(0xFF111216), modifier = Modifier.size(20.dp))

@@ -28,6 +28,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,12 +43,20 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.core.common.AppContainer
+import com.example.core.domain.BottomBarStyle
 import com.example.core.domain.CallBackgroundType
+import com.example.core.domain.ContactSortOrder
 import com.example.core.domain.CustomizationLayer
+import com.example.core.domain.DefaultSimPreference
 import com.example.core.domain.DialerCustomizationState
+import com.example.core.domain.RowDensity
+import com.example.ui.theme.ThemeMode
 
 private data class LayerTile(
     val layer: CustomizationLayer,
@@ -73,9 +82,20 @@ fun SettingsHubScreen(
     val state by container.customizationRepository.stateFlow.collectAsStateWithLifecycle(
         initialValue = DialerCustomizationState()
     )
-    val isDefaultDialer = remember { container.dialerController.isDefaultDialer() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isDefaultDialer by remember { mutableStateOf(container.dialerController.isDefaultDialer()) }
     var searchQuery by remember { mutableStateOf("") }
     var bannerDismissed by remember { mutableStateOf(false) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                isDefaultDialer = container.dialerController.isDefaultDialer()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val tiles = listOf(
         LayerTile(
@@ -83,7 +103,12 @@ fun SettingsHubScreen(
             R.string.layer_theme,
             OneDialIcons.Palette,
             Color(0xFF7C3AED),
-            state.themeMode.name.take(4)
+            when (state.themeMode) {
+                ThemeMode.SYSTEM -> "System"
+                ThemeMode.LIGHT -> "Light"
+                ThemeMode.DARK -> "Dark"
+                ThemeMode.AMOLED_BLACK -> "AMOLED"
+            }
         ),
         LayerTile(
             CustomizationLayer.CALLER_STUDIO,
@@ -109,7 +134,11 @@ fun SettingsHubScreen(
             R.string.layer_recents,
             OneDialIcons.History,
             Color(0xFF0891B2),
-            state.recentsDensity.name.take(4)
+            when (state.recentsDensity) {
+                RowDensity.COMPACT -> "Compact"
+                RowDensity.DEFAULT -> "Default"
+                RowDensity.COMFORTABLE -> "Comfy"
+            }
         ),
         LayerTile(
             CustomizationLayer.SWIPE,
@@ -123,28 +152,39 @@ fun SettingsHubScreen(
             R.string.layer_navigation,
             OneDialIcons.ViewCarousel,
             Color(0xFF4F46E5),
-            state.bottomBarStyle.name.take(5)
+            when (state.bottomBarStyle) {
+                BottomBarStyle.DOCKED -> "Docked"
+                BottomBarStyle.FLOATING_PILL -> "Pill"
+                BottomBarStyle.MINIMAL_ICONS -> "Icons"
+            }
         ),
         LayerTile(
             CustomizationLayer.CONTACTS,
             R.string.layer_contacts,
             OneDialIcons.Contacts,
             Color(0xFF059669),
-            state.contactSortOrder.name.take(5)
+            when (state.contactSortOrder) {
+                ContactSortOrder.FIRST_NAME -> "First"
+                ContactSortOrder.LAST_NAME -> "Last"
+            }
         ),
         LayerTile(
             CustomizationLayer.SIM_BEHAVIOR,
             R.string.layer_sim,
             OneDialIcons.SimCard,
             Color(0xFF2563EB),
-            state.defaultSimPreference.name.take(3)
+            when (state.defaultSimPreference) {
+                DefaultSimPreference.ASK_EVERY_TIME -> "Ask"
+                DefaultSimPreference.SIM_1 -> "SIM 1"
+                DefaultSimPreference.SIM_2 -> "SIM 2"
+            }
         ),
         LayerTile(
             CustomizationLayer.PROTECTION,
             R.string.layer_protection,
             OneDialIcons.Shield,
             Color(0xFFE53935),
-            if (state.blockUnknownNumbers) "ON" else "OFF"
+            if (state.blockUnknownNumbers || state.contactsOnlyMode || state.quietHoursEnabled) "ON" else "OFF"
         ),
         LayerTile(
             CustomizationLayer.PRESETS,

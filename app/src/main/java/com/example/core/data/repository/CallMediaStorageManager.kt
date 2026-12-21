@@ -93,6 +93,14 @@ class CallMediaStorageManager(
         }
     }
 
+    suspend fun clearAllMedia() = withContext(dispatchers.io) {
+        runCatching {
+            mediaDir.listFiles()?.forEach { file ->
+                if (file.isFile) file.delete()
+            }
+        }
+    }
+
     suspend fun pruneLruCache(
         protectedPaths: Set<String> = emptySet(),
         maxTotalBytes: Long = MAX_MEDIA_CACHE_BYTES

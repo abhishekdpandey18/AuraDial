@@ -49,6 +49,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -56,6 +57,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -73,12 +76,17 @@ import androidx.compose.ui.zIndex
 import com.example.core.telecom.CallerFastCache
 import com.example.core.ui.OneDialIcons
 import com.example.core.ui.OneDialMotion
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.CreationExtras
@@ -97,6 +105,7 @@ import com.example.core.domain.CustomizationLayer
 import com.example.core.domain.DialerCustomizationState
 import com.example.core.domain.DialerTabId
 import com.example.core.domain.PhoneNumberNormalizer
+import com.example.core.domain.RecentsFilter
 import com.example.core.domain.StartTabOption
 import com.example.core.telecom.CallbackReminderScheduler
 import com.example.core.telecom.SimulatedCallController
@@ -184,6 +193,7 @@ class MainActivity : ComponentActivity() {
             )
             val incomingNumber by pendingTelNumber.collectAsStateWithLifecycle()
             val shortcutRoute by pendingShortcutRoute.collectAsStateWithLifecycle()
+            val openMissedFilter by pendingOpenMissedFilter.collectAsStateWithLifecycle()
 
             LaunchedEffect(customization.flagSecureEnabled) {
                 if (customization.flagSecureEnabled) {
@@ -220,7 +230,9 @@ class MainActivity : ComponentActivity() {
                     incomingTelNumber = incomingNumber,
                     onConsumeIncomingNumber = { pendingTelNumber.value = null },
                     shortcutRoute = shortcutRoute,
-                    onConsumeShortcutRoute = { pendingShortcutRoute.value = null }
+                    onConsumeShortcutRoute = { pendingShortcutRoute.value = null },
+                    openMissedFilter = openMissedFilter,
+                    onConsumeOpenMissedFilter = { pendingOpenMissedFilter.value = false }
                 )
             }
         }
@@ -261,6 +273,7 @@ class MainActivity : ComponentActivity() {
                 return
             }
             ACTION_OPEN_MISSED -> {
+                pendingOpenMissedFilter.value = true
                 pendingShortcutRoute.value = Routes.RECENTS
                 intent.action = null
                 return
@@ -279,6 +292,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private val pendingShortcutRoute = MutableStateFlow<String?>(null)
+    private val pendingOpenMissedFilter = MutableStateFlow(false)
 
     companion object {
         const val ACTION_TEST_CALL = "com.example.ACTION_TEST_CALL"
@@ -295,9 +309,12 @@ private fun OneDialAppRoot(
     incomingTelNumber: String?,
     onConsumeIncomingNumber: () -> Unit,
     shortcutRoute: String? = null,
-    onConsumeShortcutRoute: () -> Unit = {}
+    onConsumeShortcutRoute: () -> Unit = {},
+    openMissedFilter: Boolean = false,
+    onConsumeOpenMissedFilter: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -315,10 +332,12 @@ private fun OneDialAppRoot(
     var showPermissionRationale by remember { mutableStateOf(false) }
     var noteDialogTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var contactStudioTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var didApplyStartTab by remember { mutableStateOf(false) }
+    var didApplyStartTab by rememberSaveable { mutableStateOf(false) }
     var recentsScrollTopTrigger by remember { mutableIntStateOf(0) }
     var contactsScrollTopTrigger by remember { mutableIntStateOf(0) }
     var dismissedMissedCount by remember { mutableIntStateOf(-1) }
+    var hasContactsPerm by remember { mutableStateOf(container.systemSyncer.hasContactsPermission()) }
+    var hasCallLogPerm by remember { mutableStateOf(container.systemSyncer.hasCallLogPermission()) }
 
     val recentsState by recentsViewModel.uiState.collectAsStateWithLifecycle()
     val rawMissedCount = recentsState.missedCount
@@ -343,18 +362,34 @@ private fun OneDialAppRoot(
         }.toTypedArray()
     }
 
-    val permissionsLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) {
+    val refreshPermissions: () -> Unit = {
+        hasContactsPerm = container.systemSyncer.hasContactsPermission()
+        hasCallLogPerm = container.systemSyncer.hasCallLogPermission()
         keypadViewModel.refreshSims()
         recentsViewModel.refreshPermissionState()
         contactsViewModel.refreshPermissionState()
+    }
+
+    val permissionsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        refreshPermissions()
     }
 
     val roleLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) {
         keypadViewModel.refreshSims()
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                refreshPermissions()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(Unit) {
@@ -374,34 +409,39 @@ private fun OneDialAppRoot(
                     CallerFastCache.warmFromContacts(contacts, themeNumbers)
                 }
         }
-        if (container.systemSyncer.hasContactsPermission()) {
-            launch {
+    }
+
+    LaunchedEffect(hasContactsPerm) {
+        if (hasContactsPerm) {
+            container.contactsRepository.syncSystemContacts()
+            container.systemSyncer.observeContactsChanges().collect {
                 container.contactsRepository.syncSystemContacts()
-                container.systemSyncer.observeContactsChanges().collect {
-                    container.contactsRepository.syncSystemContacts()
-                }
-            }
-        }
-        if (container.systemSyncer.hasCallLogPermission()) {
-            launch {
-                container.callLogRepository.syncSystemCallLogs()
-                container.systemSyncer.observeCallLogChanges().collect {
-                    container.callLogRepository.syncSystemCallLogs()
-                }
             }
         }
     }
 
-    // Resolve configured Start Tab once when customization loads
-    LaunchedEffect(customization.startTab, customization.lastUsedTab) {
+    LaunchedEffect(hasCallLogPerm) {
+        if (hasCallLogPerm) {
+            container.callLogRepository.syncSystemCallLogs()
+            container.systemSyncer.observeCallLogChanges().collect {
+                container.callLogRepository.syncSystemCallLogs()
+            }
+        }
+    }
+
+    // Resolve configured Start Tab once when persisted customization loads
+    LaunchedEffect(Unit) {
         if (!didApplyStartTab) {
-            val targetRoute = when (customization.startTab) {
+            val persisted = container.customizationRepository.stateFlow.first()
+            val allowedRoutes = persisted.visibleTabsInOrder().map { it.toRoute() }
+            val configuredRoute = when (persisted.startTab) {
                 StartTabOption.KEYPAD -> Routes.KEYPAD
                 StartTabOption.RECENTS -> Routes.RECENTS
                 StartTabOption.CONTACTS -> Routes.CONTACTS
-                StartTabOption.LAST_USED -> customization.lastUsedTab.toRoute()
+                StartTabOption.LAST_USED -> persisted.lastUsedTab.toRoute()
             }
-            if (targetRoute != Routes.KEYPAD && incomingTelNumber.isNullOrEmpty()) {
+            val targetRoute = if (configuredRoute in allowedRoutes) configuredRoute else allowedRoutes.first()
+            if (targetRoute != Routes.KEYPAD && incomingTelNumber.isNullOrEmpty() && shortcutRoute.isNullOrEmpty()) {
                 navController.navigate(targetRoute) {
                     popUpTo(navController.graph.findStartDestination().id) { saveState = true }
                     launchSingleTop = true
@@ -424,7 +464,11 @@ private fun OneDialAppRoot(
         }
     }
 
-    LaunchedEffect(shortcutRoute) {
+    LaunchedEffect(shortcutRoute, openMissedFilter) {
+        if (openMissedFilter) {
+            recentsViewModel.selectFilter(RecentsFilter.MISSED)
+            onConsumeOpenMissedFilter()
+        }
         if (!shortcutRoute.isNullOrEmpty()) {
             navController.navigate(shortcutRoute) {
                 popUpTo(navController.graph.findStartDestination().id) { saveState = true }
@@ -438,6 +482,12 @@ private fun OneDialAppRoot(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: Routes.KEYPAD
     val isTopTab = visibleTabs.any { it.route == currentRoute }
+
+    LaunchedEffect(currentRoute, rawMissedCount) {
+        if (currentRoute == Routes.RECENTS) {
+            dismissedMissedCount = rawMissedCount
+        }
+    }
 
     val navigateToTab: (TopTab) -> Unit = { tab ->
         if (currentRoute == tab.route) {
@@ -465,21 +515,32 @@ private fun OneDialAppRoot(
     }
 
     val showUndoMessage: (String, String, () -> Unit, () -> Unit) -> Unit = { msg, actionLabel, onUndo, onCommit ->
+        snackbarHostState.currentSnackbarData?.dismiss()
         scope.launch {
+            var completed = false
             val autoDismissJob = launch {
                 delay(4000L)
                 snackbarHostState.currentSnackbarData?.dismiss()
             }
-            val result = snackbarHostState.showSnackbar(
-                message = msg,
-                actionLabel = actionLabel,
-                duration = SnackbarDuration.Indefinite
-            )
-            autoDismissJob.cancel()
-            if (result == SnackbarResult.ActionPerformed) {
-                onUndo()
-            } else {
-                onCommit()
+            try {
+                val result = snackbarHostState.showSnackbar(
+                    message = msg,
+                    actionLabel = actionLabel,
+                    duration = SnackbarDuration.Indefinite
+                )
+                autoDismissJob.cancel()
+                completed = true
+                if (result == SnackbarResult.ActionPerformed) {
+                    onUndo()
+                } else {
+                    onCommit()
+                }
+            } catch (e: CancellationException) {
+                autoDismissJob.cancel()
+                if (!completed) {
+                    container.appScope.launch { onCommit() }
+                }
+                throw e
             }
         }
     }
@@ -911,6 +972,7 @@ private fun PredictiveBackContainer(
 ) {
     var progress by remember { mutableFloatStateOf(0f) }
     var swipeEdge by remember { mutableIntStateOf(0) }
+    val currentOnBack by rememberUpdatedState(onBack)
 
     PredictiveBackHandler { backEvents: Flow<BackEventCompat> ->
         try {
@@ -919,7 +981,7 @@ private fun PredictiveBackContainer(
                 swipeEdge = event.swipeEdge
             }
             progress = 0f
-            onBack()
+            currentOnBack()
         } catch (_: kotlinx.coroutines.CancellationException) {
             progress = 0f
         }

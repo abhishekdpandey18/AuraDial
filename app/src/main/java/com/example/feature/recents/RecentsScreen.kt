@@ -168,7 +168,7 @@ class RecentsViewModel(
     }
 
     private val debouncedQueryFlow = searchQuery
-        .debounce(200L)
+        .debounce { q -> if (q.isEmpty()) 0L else 200L }
         .flatMapLatest { q -> flowOf(q.trim().lowercase()) }
 
     val uiState: StateFlow<RecentsUiState> = combine(
@@ -439,9 +439,6 @@ fun RecentsScreen(
     val cacheWindow = remember { LazyLayoutCacheWindow(aheadFraction = 0.7f) }
     val listState = rememberLazyListState(cacheWindow = cacheWindow)
 
-    LaunchedEffect(Unit) {
-        onClearMissedBadge()
-    }
     LaunchedEffect(scrollToTopTrigger) {
         if (scrollToTopTrigger > 0) {
             listState.animateScrollToItem(0)
@@ -484,8 +481,16 @@ fun RecentsScreen(
         ConnectedButtonOption(RecentsFilter.OUTGOING, stringResource(R.string.recents_filter_outgoing), "recents_filter_outgoing"),
         ConnectedButtonOption(RecentsFilter.WITH_NOTES, stringResource(R.string.recents_filter_notes), "recents_filter_notes"),
         ConnectedButtonOption(RecentsFilter.BLOCKED, stringResource(R.string.recents_filter_blocked), "recents_filter_blocked"),
-        ConnectedButtonOption(RecentsFilter.SIM_1, stringResource(R.string.recents_filter_sim1), "recents_filter_sim1"),
-        ConnectedButtonOption(RecentsFilter.SIM_2, stringResource(R.string.recents_filter_sim2), "recents_filter_sim2")
+        ConnectedButtonOption(
+            RecentsFilter.SIM_1,
+            state.customization.sim1Label.ifBlank { stringResource(R.string.recents_filter_sim1) },
+            "recents_filter_sim1"
+        ),
+        ConnectedButtonOption(
+            RecentsFilter.SIM_2,
+            state.customization.sim2Label.ifBlank { stringResource(R.string.recents_filter_sim2) },
+            "recents_filter_sim2"
+        )
     )
 
     Box(

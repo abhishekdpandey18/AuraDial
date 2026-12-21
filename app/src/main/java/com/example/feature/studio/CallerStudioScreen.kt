@@ -35,6 +35,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -99,6 +100,7 @@ fun CallerStudioScreen(
                 result.onSuccess { stored ->
                     val nextType = if (stored.isVideo) CallBackgroundType.VIDEO else CallBackgroundType.IMAGE
                     if (contactOverrideNumber != null) {
+                        val previousMedia = contactTheme?.mediaPath
                         container.customizationRepository.saveContactTheme(
                             rawNumber = contactOverrideNumber,
                             backgroundType = nextType,
@@ -110,6 +112,9 @@ fun CallerStudioScreen(
                             gradientPresetIndex = contactTheme?.gradientPresetIndex ?: state.callGradientPresetIndex,
                             vignettePercent = contactTheme?.vignettePercent ?: state.callBackgroundVignettePercent
                         )
+                        if (previousMedia != null && previousMedia != stored.path) {
+                            container.mediaStorage.deleteMedia(previousMedia)
+                        }
                     } else {
                         container.mediaStorage.deleteMedia(state.callMediaPath)
                         container.customizationRepository.update {
@@ -121,6 +126,8 @@ fun CallerStudioScreen(
                         }
                     }
                     onShowSnackbar(savedMediaMsg)
+                }.onFailure { err ->
+                    onShowSnackbar(err.message ?: "Unable to import media")
                 }
             }
         }
@@ -329,7 +336,7 @@ fun CallerStudioScreen(
                                                         rawNumber = contactOverrideNumber,
                                                         backgroundType = CallBackgroundType.GRADIENT,
                                                         mediaPath = contactTheme?.mediaPath,
-                                                        mediaIsVideo = false,
+                                                        mediaIsVideo = contactTheme?.mediaIsVideo ?: false,
                                                         accentHex = contactTheme?.accentHex,
                                                         dimPercent = contactTheme?.dimPercent ?: state.callBackgroundDimPercent,
                                                         blurDp = contactTheme?.blurDp ?: state.callBackgroundBlurDp,
@@ -383,90 +390,67 @@ fun CallerStudioScreen(
             }
 
             item(key = "sliders") {
-                val dimVal = contactTheme?.dimPercent ?: state.callBackgroundDimPercent
-                val blurVal = contactTheme?.blurDp ?: state.callBackgroundBlurDp
-                val vignetteVal = contactTheme?.vignettePercent ?: state.callBackgroundVignettePercent
+                val persistedDim = contactTheme?.dimPercent ?: state.callBackgroundDimPercent
+                val persistedBlur = contactTheme?.blurDp ?: state.callBackgroundBlurDp
+                val persistedVignette = contactTheme?.vignettePercent ?: state.callBackgroundVignettePercent
+                var dimDraft by remember(persistedDim) { mutableIntStateOf(persistedDim) }
+                var blurDraft by remember(persistedBlur) { mutableIntStateOf(persistedBlur) }
+                var vignetteDraft by remember(persistedVignette) { mutableIntStateOf(persistedVignette) }
+                val persistSliders: () -> Unit = {
+                    scope.launch {
+                        if (contactOverrideNumber != null) {
+                            container.customizationRepository.saveContactTheme(
+                                rawNumber = contactOverrideNumber,
+                                backgroundType = contactTheme?.backgroundType ?: state.callBackgroundType,
+                                mediaPath = contactTheme?.mediaPath,
+                                mediaIsVideo = contactTheme?.mediaIsVideo ?: false,
+                                accentHex = contactTheme?.accentHex,
+                                dimPercent = dimDraft,
+                                blurDp = blurDraft,
+                                gradientPresetIndex = contactTheme?.gradientPresetIndex ?: state.callGradientPresetIndex,
+                                vignettePercent = vignetteDraft
+                            )
+                        } else {
+                            container.customizationRepository.update {
+                                it.copy(
+                                    callBackgroundDimPercent = dimDraft,
+                                    callBackgroundBlurDp = blurDraft,
+                                    callBackgroundVignettePercent = vignetteDraft
+                                )
+                            }
+                        }
+                    }
+                }
                 CompactStudioCard {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(stringResource(R.string.studio_dim), style = MaterialTheme.typography.titleSmall)
-                            Text("$dimVal%", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.primary)
+                            Text("$dimDraft%", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.primary)
                         }
                         Slider(
-                            value = dimVal.toFloat(),
-                            onValueChange = { v ->
-                                scope.launch {
-                                    if (contactOverrideNumber != null) {
-                                        container.customizationRepository.saveContactTheme(
-                                            rawNumber = contactOverrideNumber,
-                                            backgroundType = contactTheme?.backgroundType ?: state.callBackgroundType,
-                                            mediaPath = contactTheme?.mediaPath,
-                                            mediaIsVideo = contactTheme?.mediaIsVideo ?: false,
-                                            accentHex = contactTheme?.accentHex,
-                                            dimPercent = v.toInt(),
-                                            blurDp = blurVal,
-                                            gradientPresetIndex = contactTheme?.gradientPresetIndex ?: state.callGradientPresetIndex,
-                                            vignettePercent = vignetteVal
-                                        )
-                                    } else {
-                                        container.customizationRepository.update { it.copy(callBackgroundDimPercent = v.toInt()) }
-                                    }
-                                }
-                            },
+                            value = dimDraft.toFloat(),
+                            onValueChange = { dimDraft = it.toInt() },
+                            onValueChangeFinished = persistSliders,
                             valueRange = 0f..80f
                         )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(stringResource(R.string.studio_blur), style = MaterialTheme.typography.titleSmall)
-                            Text("${blurVal}dp", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.primary)
+                            Text("${blurDraft}dp", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.primary)
                         }
                         Slider(
-                            value = blurVal.toFloat(),
-                            onValueChange = { v ->
-                                scope.launch {
-                                    if (contactOverrideNumber != null) {
-                                        container.customizationRepository.saveContactTheme(
-                                            rawNumber = contactOverrideNumber,
-                                            backgroundType = contactTheme?.backgroundType ?: state.callBackgroundType,
-                                            mediaPath = contactTheme?.mediaPath,
-                                            mediaIsVideo = contactTheme?.mediaIsVideo ?: false,
-                                            accentHex = contactTheme?.accentHex,
-                                            dimPercent = dimVal,
-                                            blurDp = v.toInt(),
-                                            gradientPresetIndex = contactTheme?.gradientPresetIndex ?: state.callGradientPresetIndex,
-                                            vignettePercent = vignetteVal
-                                        )
-                                    } else {
-                                        container.customizationRepository.update { it.copy(callBackgroundBlurDp = v.toInt()) }
-                                    }
-                                }
-                            },
+                            value = blurDraft.toFloat(),
+                            onValueChange = { blurDraft = it.toInt() },
+                            onValueChangeFinished = persistSliders,
                             valueRange = 0f..24f
                         )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(stringResource(R.string.studio_vignette), style = MaterialTheme.typography.titleSmall)
-                            Text("$vignetteVal%", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.primary)
+                            Text("$vignetteDraft%", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.primary)
                         }
                         Slider(
-                            value = vignetteVal.toFloat(),
-                            onValueChange = { v ->
-                                scope.launch {
-                                    if (contactOverrideNumber != null) {
-                                        container.customizationRepository.saveContactTheme(
-                                            rawNumber = contactOverrideNumber,
-                                            backgroundType = contactTheme?.backgroundType ?: state.callBackgroundType,
-                                            mediaPath = contactTheme?.mediaPath,
-                                            mediaIsVideo = contactTheme?.mediaIsVideo ?: false,
-                                            accentHex = contactTheme?.accentHex,
-                                            dimPercent = dimVal,
-                                            blurDp = blurVal,
-                                            gradientPresetIndex = contactTheme?.gradientPresetIndex ?: state.callGradientPresetIndex,
-                                            vignettePercent = v.toInt()
-                                        )
-                                    } else {
-                                        container.customizationRepository.update { it.copy(callBackgroundVignettePercent = v.toInt()) }
-                                    }
-                                }
-                            },
+                            value = vignetteDraft.toFloat(),
+                            onValueChange = { vignetteDraft = it.toInt() },
+                            onValueChangeFinished = persistSliders,
                             valueRange = 0f..80f,
                             modifier = Modifier.testTag("studio_vignette_slider")
                         )

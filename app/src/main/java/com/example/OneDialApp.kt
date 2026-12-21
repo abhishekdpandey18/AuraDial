@@ -41,8 +41,15 @@ class OneDialApp : Application(), ImageLoaderFactory {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (!containerInitialized) return
-        if (level >= TRIM_MEMORY_BACKGROUND || level == TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_RUNNING_CRITICAL) {
+        if (shouldClearMemoryCache(level)) {
             container.imageLoader.memoryCache?.clear()
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun shouldClearMemoryCache(level: Int): Boolean {
+        return level >= TRIM_MEMORY_BACKGROUND ||
+            level == TRIM_MEMORY_RUNNING_LOW ||
+            level == TRIM_MEMORY_RUNNING_CRITICAL
     }
 }

@@ -1,5 +1,6 @@
 package com.example.core.telecom
 
+import android.os.Build
 import android.telecom.Call
 import android.telecom.CallScreeningService
 import com.example.OneDialApp
@@ -48,7 +49,7 @@ class OneDialCallScreeningService : CallScreeningService() {
                 else -> ""
             }
 
-            val silenceForQuietHours = if (!shouldBlock && customization.quietHoursEnabled) {
+            val silenceForQuietHours = if (!shouldBlock && customization.quietHoursEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val nowHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
                 val inWindow = isHourInQuietWindow(
                     nowHour = nowHour,
@@ -93,12 +94,16 @@ class OneDialCallScreeningService : CallScreeningService() {
                     CallResponse.Builder()
                         .setDisallowCall(true)
                         .setRejectCall(!silentDrop)
-                        .setSilenceCall(true)
+                        .apply {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                setSilenceCall(true)
+                            }
+                        }
                         .setSkipCallLog(false)
                         .setSkipNotification(true)
                         .build()
                 }
-                silenceForQuietHours -> {
+                silenceForQuietHours && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
                     app.container.powerToolsRepository.recordBlockedAudit(
                         rawNumber = number,
                         reason = "Quiet Hours",

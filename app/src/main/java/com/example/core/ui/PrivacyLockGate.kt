@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,7 +42,7 @@ fun PrivacyLockGate(
 ) {
     val context = LocalContext.current
     val deviceSecure = remember(context) { DeviceLockHelper.isDeviceSecure(context) }
-    var unlocked by remember(enabled) { mutableStateOf(!enabled || !deviceSecure) }
+    var unlocked by rememberSaveable(enabled, deviceSecure) { mutableStateOf(!enabled || !deviceSecure) }
 
     val title = stringResource(R.string.privacy_lock_title)
     val desc = stringResource(R.string.privacy_lock_desc)

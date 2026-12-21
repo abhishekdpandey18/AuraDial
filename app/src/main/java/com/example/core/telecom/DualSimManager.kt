@@ -34,8 +34,14 @@ class DualSimManager(private val context: Context) {
             val subscriptions = subscriptionManager?.activeSubscriptionInfoList.orEmpty()
             val accounts = telecomManager?.callCapablePhoneAccounts.orEmpty()
 
+            val usedAccounts = HashSet<PhoneAccountHandle>()
             subscriptions.sortedBy { it.simSlotIndex }.mapIndexed { idx, sub ->
-                val matchedHandle = accounts.getOrNull(idx)
+                val subIdStr = sub.subscriptionId.toString()
+                val matchedHandle = accounts.firstOrNull { acct ->
+                    acct !in usedAccounts && (acct.id == subIdStr || acct.id.endsWith(subIdStr))
+                } ?: accounts.getOrNull(idx)?.takeIf { it !in usedAccounts }
+                    ?: accounts.firstOrNull { it !in usedAccounts }
+                if (matchedHandle != null) usedAccounts.add(matchedHandle)
                 val carrier = sub.carrierName?.toString()?.takeIf { it.isNotBlank() } ?: "SIM ${sub.simSlotIndex + 1}"
                 val display = sub.displayName?.toString()?.takeIf { it.isNotBlank() } ?: carrier
                 SimAccountInfo(

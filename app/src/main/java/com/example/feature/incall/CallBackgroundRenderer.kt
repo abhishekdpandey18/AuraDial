@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -132,18 +133,20 @@ fun CallBackgroundRenderer(
                         )
                 )
                 if (attachVideo) {
-                    CallVideoBackground(
-                        videoPath = mediaPath.orEmpty(),
-                        audioEnabled = videoAudioEnabled,
-                        onPrepared = { videoPrepared = true },
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer { alpha = videoAlpha }
-                            .then(if (effectiveBlur > 0.dp) Modifier.blur(effectiveBlur) else Modifier)
-                    )
+                    key(mediaPath) {
+                        CallVideoBackground(
+                            videoPath = mediaPath.orEmpty(),
+                            audioEnabled = videoAudioEnabled,
+                            onPrepared = { videoPrepared = true },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { alpha = videoAlpha }
+                                .then(if (effectiveBlur > 0.dp) Modifier.blur(effectiveBlur) else Modifier)
+                        )
+                    }
                 }
             }
-            (backgroundType == CallBackgroundType.IMAGE || (backgroundType == CallBackgroundType.VIDEO && mediaExists)) && mediaExists -> {
+            (backgroundType == CallBackgroundType.IMAGE || backgroundType == CallBackgroundType.VIDEO) && !isVideo && mediaExists -> {
                 val context = LocalContext.current
                 AsyncImage(
                     model = remember(mediaPath) {
@@ -246,6 +249,7 @@ private fun AgslMeshCallBackground(
     modifier: Modifier = Modifier
 ) {
     val shader = remember { RuntimeShader(MESH_SHADER_AGSL) }
+    val brush = remember(shader) { ShaderBrush(shader) }
     val c0 = Color(palette[0])
     val c1 = Color(palette[1])
     val c2 = Color(palette[2])
@@ -267,7 +271,7 @@ private fun AgslMeshCallBackground(
         shader.setFloatUniform("colorA", c0.red, c0.green, c0.blue)
         shader.setFloatUniform("colorB", c1.red, c1.green, c1.blue)
         shader.setFloatUniform("colorC", c2.red, c2.green, c2.blue)
-        drawRect(brush = ShaderBrush(shader))
+        drawRect(brush = brush)
     }
 }
 

@@ -102,26 +102,29 @@ class BackupManager(
             val payloadBytes = root.toString(2).toByteArray(Charsets.UTF_8)
             val stagingFile = File(context.cacheDir, "auradial_backup_staging.json")
             val atomicFile = AtomicFile(stagingFile)
-            val stageOut = atomicFile.startWrite()
             try {
-                stageOut.write(payloadBytes)
-                atomicFile.finishWrite(stageOut)
-            } catch (writeErr: Exception) {
-                atomicFile.failWrite(stageOut)
-                return@withContext Result.failure(writeErr)
-            }
-
-            val outputStream = context.contentResolver.openOutputStream(uri, "wt")
-                ?: return@withContext Result.failure(IllegalStateException("Unable to open destination file"))
-
-            outputStream.use { out ->
-                atomicFile.openRead().use { stagedIn ->
-                    stagedIn.copyTo(out)
+                val stageOut = atomicFile.startWrite()
+                try {
+                    stageOut.write(payloadBytes)
+                    atomicFile.finishWrite(stageOut)
+                } catch (writeErr: Exception) {
+                    atomicFile.failWrite(stageOut)
+                    return@withContext Result.failure(writeErr)
                 }
-                out.flush()
+
+                val outputStream = context.contentResolver.openOutputStream(uri, "wt")
+                    ?: return@withContext Result.failure(IllegalStateException("Unable to open destination file"))
+
+                outputStream.use { out ->
+                    atomicFile.openRead().use { stagedIn ->
+                        stagedIn.copyTo(out)
+                    }
+                    out.flush()
+                }
+                Result.success(Unit)
+            } finally {
+                atomicFile.delete()
             }
-            stagingFile.delete()
-            Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -156,6 +159,9 @@ class BackupManager(
             }
 
             root.optJSONArray("notes")?.let { arr ->
+                val existingKeys = callNoteDao.getAllSnapshot().mapTo(HashSet()) {
+                    Triple(it.normalizedNumber, it.noteText, it.createdAtUtc)
+                }
                 val imported = mutableListOf<CallNoteEntity>()
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
@@ -163,12 +169,14 @@ class BackupManager(
                     val num = obj.optString("normalizedNumber").trim()
                     if (text.isEmpty() || num.isEmpty()) continue
                     val callId = if (obj.isNull("callId")) null else obj.optLong("callId")
+                    val createdAt = obj.optLong("createdAtUtc", System.currentTimeMillis())
+                    if (!existingKeys.add(Triple(num, text, createdAt))) continue
                     imported.add(
                         CallNoteEntity(
                             normalizedNumber = num,
                             callId = callId,
                             noteText = text,
-                            createdAtUtc = obj.optLong("createdAtUtc", System.currentTimeMillis()),
+                            createdAtUtc = createdAt,
                             updatedAtUtc = obj.optLong("updatedAtUtc", System.currentTimeMillis()),
                             isSample = false
                         )
@@ -198,6 +206,9 @@ class BackupManager(
             }
 
             root.optJSONArray("blockedRules")?.let { arr ->
+                val existingKeys = blockedRuleDao.getAllSnapshot().mapTo(HashSet()) {
+                    it.pattern to it.matchType
+                }
                 val imported = mutableListOf<BlockedRuleEntity>()
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
@@ -205,10 +216,12 @@ class BackupManager(
                     val matchType = obj.optString("matchType")
                         .let { runCatching { BlockMatchType.valueOf(it) }.getOrDefault(BlockMatchType.EXACT) }
                     if (pattern.isEmpty() && matchType != BlockMatchType.UNKNOWN) continue
+                    val resolvedPattern = pattern.ifEmpty { "UNKNOWN" }
+                    if (!existingKeys.add(resolvedPattern to matchType.name)) continue
                     val label = if (obj.isNull("label")) null else obj.optString("label").takeIf { it.isNotBlank() }
                     imported.add(
                         BlockedRuleEntity(
-                            pattern = pattern.ifEmpty { "UNKNOWN" },
+                            pattern = resolvedPattern,
                             matchType = matchType.name,
                             label = label,
                             blockedCount = obj.optInt("blockedCount", 0).coerceAtLeast(0),
@@ -221,12 +234,16 @@ class BackupManager(
             }
 
             root.optJSONArray("presets")?.let { arr ->
+                val existingKeys = themePresetDao.getAllSnapshot().mapTo(HashSet()) {
+                    it.name to it.payloadJson
+                }
                 val imported = mutableListOf<ThemePresetEntity>()
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
                     val name = obj.optString("name").trim()
                     val payload = obj.optString("payloadJson").trim()
                     if (name.isEmpty() || payload.isEmpty()) continue
+                    if (!existingKeys.add(name to payload)) continue
                     imported.add(
                         ThemePresetEntity(
                             name = name,
@@ -239,11 +256,12 @@ class BackupManager(
             }
 
             root.optJSONArray("rejectTemplates")?.let { arr ->
+                val existingMessages = rejectTemplateDao.getAllSnapshot().mapTo(HashSet()) { it.message }
                 val imported = mutableListOf<RejectTemplateEntity>()
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
                     val message = obj.optString("message").trim()
-                    if (message.isEmpty()) continue
+                    if (message.isEmpty() || !existingMessages.add(message)) continue
                     imported.add(
                         RejectTemplateEntity(
                             message = message,

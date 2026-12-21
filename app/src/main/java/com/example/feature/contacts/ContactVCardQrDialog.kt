@@ -72,7 +72,7 @@ fun ContactVCardQrDialog(
                     contentAlignment = Alignment.Center
                 ) {
                     Canvas(modifier = Modifier.size(192.dp)) {
-                        val quiet = 2
+                        val quiet = 4
                         val total = matrix.size + quiet * 2
                         val cell = size.width / total.toFloat()
                         for (y in 0 until matrix.size) {

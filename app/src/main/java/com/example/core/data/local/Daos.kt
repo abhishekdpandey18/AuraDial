@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -19,6 +20,12 @@ interface ContactsDao {
 
     @Query("SELECT COUNT(*) FROM cached_contacts")
     suspend fun getCount(): Int
+
+    @Query("SELECT * FROM cached_contacts WHERE isSample = 0 AND contactId > 0")
+    suspend fun getRealSystemContacts(): List<CachedContactEntity>
+
+    @Query("SELECT MIN(contactId) FROM cached_contacts WHERE contactId < 0")
+    suspend fun getMinLocalContactId(): Long?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(contacts: List<CachedContactEntity>)
@@ -41,8 +48,16 @@ interface ContactsDao {
     @Query("SELECT COUNT(*) FROM cached_contacts WHERE normalizedNumber = :normalizedNumber")
     suspend fun existsByNormalizedNumber(normalizedNumber: String): Int
 
-    @Query("DELETE FROM cached_contacts WHERE isSample = 0")
+    @Query("DELETE FROM cached_contacts WHERE isSample = 0 AND contactId > 0")
     suspend fun deleteRealContacts()
+
+    @Transaction
+    suspend fun replaceRealSystemContacts(contacts: List<CachedContactEntity>) {
+        deleteRealContacts()
+        if (contacts.isNotEmpty()) {
+            upsertAll(contacts)
+        }
+    }
 
     @Query("DELETE FROM cached_contacts WHERE isSample = 1")
     suspend fun deleteSampleContacts()
@@ -68,11 +83,14 @@ interface CallLogDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(log: CachedCallLogEntity)
 
-    @Query("SELECT MAX(callId) FROM cached_call_logs WHERE isSample = 0")
+    @Query("SELECT MAX(callId) FROM cached_call_logs WHERE isSample = 0 AND callId > 0")
     suspend fun getMaxRealCallId(): Long?
 
-    @Query("SELECT callId FROM cached_call_logs WHERE isSample = 0")
+    @Query("SELECT callId FROM cached_call_logs WHERE isSample = 0 AND callId > 0")
     suspend fun getRealCallIds(): List<Long>
+
+    @Query("SELECT * FROM cached_call_logs WHERE callId < 0")
+    suspend fun getSyntheticBlockedLogs(): List<CachedCallLogEntity>
 
     @Query(
         """
@@ -138,6 +156,9 @@ interface CallNoteDao {
 
     @Query("SELECT * FROM call_notes ORDER BY updatedAtUtc DESC")
     suspend fun getAllSnapshot(): List<CallNoteEntity>
+
+    @Query("SELECT * FROM call_notes WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): CallNoteEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(note: CallNoteEntity): Long

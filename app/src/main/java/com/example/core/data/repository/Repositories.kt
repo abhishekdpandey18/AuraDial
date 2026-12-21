@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicLong
 
 class ContactsRepository(
     private val contactsDao: ContactsDao,
@@ -53,10 +54,21 @@ class ContactsRepository(
         if (!systemSyncer.hasContactsPermission()) return@withContext
         try {
             val fresh = systemSyncer.readSystemContacts()
-            contactsDao.deleteRealContacts()
-            if (fresh.isNotEmpty()) {
-                contactsDao.upsertAll(fresh)
+            val existingById = contactsDao.getRealSystemContacts().associateBy { it.contactId }
+            val merged = fresh.map { contact ->
+                val prev = existingById[contact.contactId]
+                if (prev != null) {
+                    contact.copy(
+                        favoriteOrder = prev.favoriteOrder,
+                        eventLabel = prev.eventLabel,
+                        isEmergency = prev.isEmergency,
+                        isWorkProfile = prev.isWorkProfile
+                    )
+                } else {
+                    contact
+                }
             }
+            contactsDao.replaceRealSystemContacts(merged)
         } catch (e: CancellationException) {
             throw e
         } catch (_: SecurityException) {
@@ -99,7 +111,8 @@ class ContactsRepository(
         val cleanName = name.trim()
         val cleanPhone = phone.trim()
         if (cleanName.isEmpty() || cleanPhone.isEmpty()) return@withContext
-        val newId = -(System.currentTimeMillis() and 0x7FFFFFFFL)
+        val minId = contactsDao.getMinLocalContactId() ?: 0L
+        val newId = (minId.coerceAtMost(0L)) - 1L
         contactsDao.upsert(
             CachedContactEntity(
                 contactId = newId,
@@ -188,6 +201,8 @@ class CallLogRepository(
 
     val countFlow: Flow<Int> = callLogDao.observeCount()
 
+    private val lastSyntheticId = AtomicLong(0L)
+
     suspend fun syncSystemCallLogs() = withContext(dispatchers.io) {
         if (!systemSyncer.hasCallLogPermission()) return@withContext
         try {
@@ -196,6 +211,7 @@ class CallLogRepository(
                 val fresh = systemSyncer.readSystemCallLogs()
                 if (fresh.isNotEmpty()) {
                     callLogDao.upsertAll(fresh)
+                    reconcileSyntheticBlockedCalls(fresh)
                 }
                 return@withContext
             }
@@ -204,6 +220,7 @@ class CallLogRepository(
             val newer = systemSyncer.readSystemCallLogsSince(cachedMaxId)
             if (newer.isNotEmpty()) {
                 callLogDao.upsertAll(newer)
+                reconcileSyntheticBlockedCalls(newer)
             }
 
             // Reconcile entries removed externally from Android's CallLog provider
@@ -222,6 +239,22 @@ class CallLogRepository(
         }
     }
 
+    private suspend fun reconcileSyntheticBlockedCalls(realEntries: List<CachedCallLogEntity>) {
+        val realBlocked = realEntries.filter { it.callType == com.example.core.domain.CallTypeCompat.BLOCKED }
+        if (realBlocked.isEmpty()) return
+        val synthetic = callLogDao.getSyntheticBlockedLogs()
+        if (synthetic.isEmpty()) return
+        val duplicateIds = synthetic.filter { syn ->
+            realBlocked.any { real ->
+                real.normalizedNumber == syn.normalizedNumber &&
+                    kotlin.math.abs(real.timestampUtcMillis - syn.timestampUtcMillis) <= 15_000L
+            }
+        }.map { it.callId }
+        if (duplicateIds.isNotEmpty()) {
+            callLogDao.deleteByIds(duplicateIds)
+        }
+    }
+
     suspend fun deleteEntries(callIds: List<Long>) = withContext(dispatchers.io) {
         callLogDao.deleteByIds(callIds)
         systemSyncer.deleteSystemCallLogByIds(callIds)
@@ -229,9 +262,13 @@ class CallLogRepository(
 
     suspend fun recordBlockedCall(number: String, simSlotIndex: Int = 0) = withContext(dispatchers.io) {
         val now = System.currentTimeMillis()
+        val syntheticId = lastSyntheticId.updateAndGet { prev ->
+            val candidate = -now.coerceAtLeast(1L)
+            if (candidate < prev) candidate else prev - 1L
+        }
         callLogDao.upsert(
             CachedCallLogEntity(
-                callId = now,
+                callId = syntheticId,
                 number = number,
                 normalizedNumber = PhoneNumberNormalizer.normalize(number),
                 cachedName = null,
@@ -312,13 +349,14 @@ class PowerToolsRepository(
         if (trimmed.isEmpty()) return@withContext
         val normalized = PhoneNumberNormalizer.normalize(rawNumber).ifEmpty { rawNumber.trim() }
         val now = System.currentTimeMillis()
+        val existingCreatedAt = if (existingId != 0L) callNoteDao.getById(existingId)?.createdAtUtc else null
         callNoteDao.upsert(
             CallNoteEntity(
                 id = existingId,
                 normalizedNumber = normalized,
                 callId = callId,
                 noteText = trimmed,
-                createdAtUtc = now,
+                createdAtUtc = existingCreatedAt ?: now,
                 updatedAtUtc = now,
                 isSample = false
             )

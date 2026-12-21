@@ -3,6 +3,8 @@ package com.example.feature.blocklist
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,6 +30,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +40,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.core.common.AppContainer
@@ -46,6 +52,7 @@ import com.example.ui.theme.OneUiCardRadius
 import com.example.ui.theme.groupedItemShape
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BlocklistScreen(
     container: AppContainer,
@@ -55,8 +62,19 @@ fun BlocklistScreen(
     val rules by container.powerToolsRepository.blockedRulesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val auditLogs by container.powerToolsRepository.blockedAuditFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val scope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
     var showAddDialog by remember { mutableStateOf(false) }
-    val isDefaultDialer = remember { container.dialerController.isDefaultDialer() }
+    var isDefaultDialer by remember { mutableStateOf(container.dialerController.isDefaultDialer()) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                isDefaultDialer = container.dialerController.isDefaultDialer()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val addedMsg = stringResource(R.string.blocklist_rule_added)
     val removedMsg = stringResource(R.string.blocklist_rule_removed)
@@ -109,36 +127,38 @@ fun BlocklistScreen(
                 }
             }
 
-            if (rules.isEmpty()) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    shape = RoundedCornerShape(OneUiCardRadius),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            OneDialIcons.vector(OneDialIcons.Block),
-                            contentDescription = null,
-                            tint = OneDialThemeTokens.colors.missedRed
-                        )
-                        Text(
-                            stringResource(R.string.blocklist_empty),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                if (rules.isEmpty()) {
+                    item(key = "rules_empty") {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(OneUiCardRadius),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(28.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    OneDialIcons.vector(OneDialIcons.Block),
+                                    contentDescription = null,
+                                    tint = OneDialThemeTokens.colors.missedRed
+                                )
+                                Text(
+                                    stringResource(R.string.blocklist_empty),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
-                }
-            } else {
-                LazyColumn(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
+                } else {
                     itemsIndexed(
                         items = rules,
                         key = { _, r -> "rule_${r.id}" }
@@ -209,75 +229,75 @@ fun BlocklistScreen(
                             }
                         }
                     }
+                }
 
-                    // Local Blocked Call Audit Log
-                    item(key = "audit_header") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 18.dp, bottom = 6.dp, start = 4.dp, end = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = stringResource(R.string.settings_audit_log),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            if (auditLogs.isNotEmpty()) {
-                                TextButton(onClick = { scope.launch { container.powerToolsRepository.clearBlockedAudit() } }) {
-                                    Text(stringResource(R.string.settings_audit_clear))
-                                }
+                // Local Blocked Call Audit Log
+                item(key = "audit_header") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 18.dp, bottom = 6.dp, start = 4.dp, end = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_audit_log),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (auditLogs.isNotEmpty()) {
+                            TextButton(onClick = { scope.launch { container.powerToolsRepository.clearBlockedAudit() } }) {
+                                Text(stringResource(R.string.settings_audit_clear))
                             }
                         }
                     }
-                    if (auditLogs.isEmpty()) {
-                        item(key = "audit_empty") {
-                            Surface(
-                                color = MaterialTheme.colorScheme.surface,
-                                shape = RoundedCornerShape(OneUiCardRadius),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.settings_audit_empty),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(16.dp)
-                                )
-                            }
+                }
+                if (auditLogs.isEmpty()) {
+                    item(key = "audit_empty") {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(OneUiCardRadius),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_audit_empty),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(16.dp)
+                            )
                         }
-                    } else {
-                        itemsIndexed(
-                            items = auditLogs,
-                            key = { _, a -> "audit_${a.id}" }
-                        ) { index, audit ->
-                            Surface(
-                                color = MaterialTheme.colorScheme.surface,
-                                shape = groupedItemShape(index == 0, index == auditLogs.lastIndex),
-                                modifier = Modifier.fillMaxWidth()
+                    }
+                } else {
+                    itemsIndexed(
+                        items = auditLogs,
+                        key = { _, a -> "audit_${a.id}" }
+                    ) { index, audit ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = groupedItemShape(index == 0, index == auditLogs.lastIndex),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = audit.rawNumber,
-                                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
-                                        )
-                                        Text(
-                                            text = audit.reason,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = audit.actionTaken,
+                                        text = audit.rawNumber,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
+                                    )
+                                    Text(
+                                        text = audit.reason,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = OneDialThemeTokens.colors.missedRed
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
+                                Text(
+                                    text = audit.actionTaken,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = OneDialThemeTokens.colors.missedRed
+                                )
                             }
                         }
                     }
@@ -296,7 +316,10 @@ fun BlocklistScreen(
             title = { Text(stringResource(R.string.blocklist_add_rule)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         listOf(
                             BlockMatchType.EXACT to R.string.blocklist_type_exact,
                             BlockMatchType.PREFIX to R.string.blocklist_type_prefix,

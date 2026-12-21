@@ -220,23 +220,36 @@ object CallLogGrouper {
             .take(5)
 
         val dayLabelFormat = SimpleDateFormat("EEE", Locale.getDefault())
-        val missedLast7 = (6 downTo 0).map { daysAgo ->
-            val targetCal = Calendar.getInstance().apply {
+        val dayBuckets = (6 downTo 0).map { daysAgo ->
+            val startCal = Calendar.getInstance().apply {
                 timeInMillis = nowMillis
                 add(Calendar.DAY_OF_YEAR, -daysAgo)
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
             }
-            val count = calls.count { call ->
-                if (call.callType != CallTypeCompat.MISSED && call.callType != CallTypeCompat.REJECTED) {
-                    false
-                } else {
-                    val cal = Calendar.getInstance().apply { timeInMillis = call.timestampUtcMillis }
-                    isSameDay(cal, targetCal)
+            val startMillis = startCal.timeInMillis
+            val endMillis = Calendar.getInstance().apply {
+                timeInMillis = startMillis
+                add(Calendar.DAY_OF_YEAR, 1)
+            }.timeInMillis
+            Triple(startMillis, endMillis, dayLabelFormat.format(startCal.time).take(3))
+        }
+        val dayCounts = IntArray(7)
+        for (call in calls) {
+            if (call.callType != CallTypeCompat.MISSED && call.callType != CallTypeCompat.REJECTED) continue
+            val ts = call.timestampUtcMillis
+            for (idx in dayBuckets.indices) {
+                val (start, end, _) = dayBuckets[idx]
+                if (ts >= start && ts < end) {
+                    dayCounts[idx]++
+                    break
                 }
             }
-            DailyMissedStat(
-                dayLabel = dayLabelFormat.format(targetCal.time).take(3),
-                count = count
-            )
+        }
+        val missedLast7 = dayBuckets.mapIndexed { idx, (_, _, label) ->
+            DailyMissedStat(dayLabel = label, count = dayCounts[idx])
         }
 
         val peakHours = IntArray(24)

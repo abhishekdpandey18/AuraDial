@@ -20,13 +20,21 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
 import com.example.R
@@ -34,6 +42,7 @@ import com.example.core.common.AppContainer
 import com.example.core.ui.OneDialIcons
 import com.example.core.ui.amoledHairlineBorder
 import com.example.ui.theme.groupedItemShape
+import kotlinx.coroutines.withContext
 
 @Composable
 fun DiagnosticsScreen(
@@ -46,11 +55,33 @@ fun DiagnosticsScreen(
     val blockCount by container.powerToolsRepository.blockedCountFlow.collectAsStateWithLifecycle(initialValue = 0)
     val slowFrames by container.slowFrameTracker.slowFrameCount.collectAsStateWithLifecycle()
     val lastFrameMs by container.slowFrameTracker.lastFrameMs.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
 
-    val dbSizeKb = remember(contactsCount, callsCount, notesCount, blockCount) {
-        container.databaseSizeBytes() / 1024L
+    var dbSizeKb by remember { mutableLongStateOf(0L) }
+    var isDefaultDialer by remember { mutableStateOf(container.dialerController.isDefaultDialer()) }
+    var hasContactsPerm by remember { mutableStateOf(container.systemSyncer.hasContactsPermission()) }
+    var hasCallLogPerm by remember { mutableStateOf(container.systemSyncer.hasCallLogPermission()) }
+    var hasCallPhonePerm by remember { mutableStateOf(container.dialerController.hasCallPhonePermission()) }
+
+    LaunchedEffect(contactsCount, callsCount, notesCount, blockCount) {
+        dbSizeKb = withContext(container.dispatchers.io) {
+            container.databaseSizeBytes() / 1024L
+        }
     }
-    val isDefaultDialer = remember { container.dialerController.isDefaultDialer() }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                isDefaultDialer = container.dialerController.isDefaultDialer()
+                hasContactsPerm = container.systemSyncer.hasContactsPermission()
+                hasCallLogPerm = container.systemSyncer.hasCallLogPermission()
+                hasCallPhonePerm = container.dialerController.hasCallPhonePermission()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     val memoryMb = remember {
         val rt = Runtime.getRuntime()
         val used = (rt.totalMemory() - rt.freeMemory()) / (1024L * 1024L)
@@ -75,13 +106,13 @@ fun DiagnosticsScreen(
         stringResource(R.string.diag_slow_frames) to slowFrames.toString(),
         stringResource(R.string.diag_last_frame_ms) to "%.1f ms".format(lastFrameMs),
         stringResource(R.string.diag_perm_contacts) to stringResource(
-            if (container.systemSyncer.hasContactsPermission()) R.string.diag_perm_granted else R.string.diag_perm_denied
+            if (hasContactsPerm) R.string.diag_perm_granted else R.string.diag_perm_denied
         ),
         stringResource(R.string.diag_perm_call_log) to stringResource(
-            if (container.systemSyncer.hasCallLogPermission()) R.string.diag_perm_granted else R.string.diag_perm_denied
+            if (hasCallLogPerm) R.string.diag_perm_granted else R.string.diag_perm_denied
         ),
         stringResource(R.string.diag_perm_call_phone) to stringResource(
-            if (container.dialerController.hasCallPhonePermission()) R.string.diag_perm_granted else R.string.diag_perm_denied
+            if (hasCallPhonePerm) R.string.diag_perm_granted else R.string.diag_perm_denied
         )
     )
 

@@ -1,5 +1,6 @@
 package com.example.feature.keypad
 
+import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.telephony.PhoneNumberUtils
@@ -24,6 +25,8 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -53,12 +56,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,8 +73,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -83,8 +90,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.example.R
@@ -130,8 +140,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 private enum class KeypadOneHandMode { FULL, LEFT, RIGHT }
@@ -178,41 +191,39 @@ class KeypadViewModel(
     val events = _events.asSharedFlow()
 
     // Frequency & recency stats derived off the main thread for T9 ranking
-    private val callStatsFlow = combine(
-        container.callLogRepository.callLogsFlow,
-        flowOf(Unit)
-    ) { logs, _ ->
-        val map = mutableMapOf<String, Pair<Int, Long>>()
-        for (log in logs) {
-            val key = log.normalizedNumber
-            if (key.isEmpty()) continue
-            val prev = map[key]
-            if (prev == null) {
-                map[key] = 1 to log.timestampUtcMillis
-            } else {
-                map[key] = (prev.first + 1) to maxOf(prev.second, log.timestampUtcMillis)
+    private val callStatsFlow = container.callLogRepository.callLogsFlow
+        .map { logs ->
+            val map = mutableMapOf<String, Pair<Int, Long>>()
+            for (log in logs) {
+                val key = log.normalizedNumber
+                if (key.isEmpty()) continue
+                val prev = map[key]
+                if (prev == null) {
+                    map[key] = 1 to log.timestampUtcMillis
+                } else {
+                    map[key] = (prev.first + 1) to maxOf(prev.second, log.timestampUtcMillis)
+                }
             }
+            map
         }
-        map
-    }
+        .flowOn(container.dispatchers.default)
 
-    private val lastDialedFlow = combine(
-        container.callLogRepository.callLogsFlow,
-        flowOf(Unit)
-    ) { logs, _ ->
-        val seen = HashSet<String>()
-        logs
-            .asSequence()
-            .filter { it.callType == CallTypeCompat.OUTGOING && it.number.isNotBlank() }
-            .sortedByDescending { it.timestampUtcMillis }
-            .filter { seen.add(it.normalizedNumber.ifEmpty { it.number }) }
-            .take(3)
-            .map { DialedRecallItem(number = it.number, displayName = it.displayName.ifBlank { it.number }) }
-            .toImmutableList()
-    }
+    private val lastDialedFlow = container.callLogRepository.callLogsFlow
+        .map { logs ->
+            val seen = HashSet<String>()
+            logs
+                .asSequence()
+                .filter { it.callType == CallTypeCompat.OUTGOING && it.number.isNotBlank() }
+                .sortedByDescending { it.timestampUtcMillis }
+                .filter { seen.add(it.normalizedNumber.ifEmpty { it.number }) }
+                .take(3)
+                .map { DialedRecallItem(number = it.number, displayName = it.displayName.ifBlank { it.number }) }
+                .toImmutableList()
+        }
+        .flowOn(container.dispatchers.default)
 
     private val debouncedQueryFlow = rawInput
-        .debounce(120L)
+        .debounce { q -> if (q.isEmpty()) 0L else 120L }
         .flatMapLatest { q -> flowOf(q) }
 
     private val t9MatchesFlow = combine(
@@ -343,11 +354,13 @@ class KeypadViewModel(
             '*' -> appendDigit(',') // Dial pause
             '#' -> appendDigit(';') // Dial wait
             '1' -> {
-                val vm = container.dualSimManager.getVoicemailNumber()
-                if (vm != null) {
-                    placeCall(vm)
-                } else {
-                    viewModelScope.launch {
+                viewModelScope.launch {
+                    val vm = withContext(container.dispatchers.io) {
+                        container.dualSimManager.getVoicemailNumber()
+                    }
+                    if (vm != null) {
+                        placeCall(vm)
+                    } else {
                         _events.emit(KeypadEvent.ShowMessage("No voicemail number configured on this device"))
                     }
                 }
@@ -458,7 +471,7 @@ class KeypadViewModel(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun KeypadScreen(
     viewModel: KeypadViewModel,
@@ -473,16 +486,40 @@ fun KeypadScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val extended = OneDialThemeTokens.colors
     val haptic = LocalHapticFeedback.current
-    val clipboardManager = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
 
     var keypadExpanded by remember { mutableStateOf(true) }
     var oneHandMode by remember { mutableStateOf(KeypadOneHandMode.FULL) }
     var showCallChooser by remember { mutableStateOf(false) }
     var dragAccum by remember { mutableFloatStateOf(0f) }
+    var resumeTick by remember { mutableIntStateOf(0) }
+    var clipboardSanitized by remember { mutableStateOf<String?>(null) }
 
-    val clipboardSanitized = remember(state.input) {
-        val clip = clipboardManager.getText()?.text.orEmpty()
-        PhoneNumberNormalizer.sanitizeForDialpad(clip).takeIf { it.length >= 4 && it != state.input }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                resumeTick++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(state.input.isEmpty(), resumeTick) {
+        clipboardSanitized = if (state.input.isEmpty()) {
+            val clipData = runCatching { clipboard.getClipEntry()?.clipData }.getOrNull()
+            val clipText = if (clipData != null && clipData.itemCount > 0) {
+                clipData.getItemAt(0)?.text?.toString().orEmpty()
+            } else {
+                ""
+            }
+            PhoneNumberNormalizer.sanitizeForDialpad(clipText).takeIf { it.length >= 4 }
+        } else {
+            null
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -599,7 +636,10 @@ fun KeypadScreen(
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             AssistChip(
                                 onClick = { viewModel.createContact() },
                                 label = { Text(stringResource(R.string.keypad_add_number)) },
@@ -649,10 +689,10 @@ fun KeypadScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (clipboardSanitized != null) {
+                        clipboardSanitized?.let { sanitized ->
                             AssistChip(
-                                onClick = { viewModel.pasteNumber(clipboardSanitized) },
-                                label = { Text(stringResource(R.string.keypad_paste_chip, clipboardSanitized.take(14))) },
+                                onClick = { viewModel.pasteNumber(sanitized) },
+                                label = { Text(stringResource(R.string.keypad_paste_chip, sanitized.take(14))) },
                                 leadingIcon = {
                                     Icon(
                                         OneDialIcons.vector(OneDialIcons.ContentPaste),
@@ -758,17 +798,19 @@ fun KeypadScreen(
                     }
                 ) {
                     // Swipe-down drag handle to collapse keypad
+                    val collapseThresholdPx = with(density) { 24.dp.toPx() }
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(22.dp)
-                            .pointerInput(Unit) {
+                            .pointerInput(collapseThresholdPx) {
                                 detectVerticalDragGestures(
                                     onDragStart = { dragAccum = 0f },
                                     onDragEnd = {
-                                        if (dragAccum > 60f) keypadExpanded = false
+                                        if (dragAccum > collapseThresholdPx) keypadExpanded = false
                                         dragAccum = 0f
                                     },
+                                    onDragCancel = { dragAccum = 0f },
                                     onVerticalDrag = { _, amount ->
                                         if (amount > 0f) dragAccum += amount
                                     }
@@ -801,6 +843,12 @@ fun KeypadScreen(
                             horizontalArrangement = Arrangement.Center
                         ) {
                             if (state.input.isNotEmpty()) {
+                                val copyInput: () -> Unit = {
+                                    scope.launch {
+                                        clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("phone", state.input)))
+                                        onShowSnackbar(copiedMessage)
+                                    }
+                                }
                                 Text(
                                     text = state.formattedInput,
                                     style = DialpadInputStyle.copy(
@@ -815,18 +863,10 @@ fun KeypadScreen(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clickable {
-                                            clipboardManager.setText(AnnotatedString(state.input))
-                                            onShowSnackbar(copiedMessage)
-                                        }
+                                        .clickable(onClick = copyInput)
                                         .testTag("keypad_number_display")
                                 )
-                                IconButton(
-                                    onClick = {
-                                        clipboardManager.setText(AnnotatedString(state.input))
-                                        onShowSnackbar(copiedMessage)
-                                    }
-                                ) {
+                                IconButton(onClick = copyInput) {
                                     Icon(
                                         imageVector = OneDialIcons.vector(OneDialIcons.ContentCopy),
                                         contentDescription = stringResource(R.string.action_copy),

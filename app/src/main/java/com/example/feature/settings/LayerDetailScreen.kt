@@ -41,6 +41,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -80,6 +81,7 @@ import com.example.core.domain.T9HighlightStyle
 import com.example.core.domain.parseHexColorLong
 import com.example.core.ui.swipeActionShortLabel
 import com.example.ui.theme.ThemeMode
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -106,6 +108,7 @@ fun LayerDetailScreen(
     val scope = rememberCoroutineScope()
 
     var showResetAllDialog by remember { mutableStateOf(false) }
+    var showWipeConfirmDialog by remember { mutableStateOf(false) }
     var showSavePresetDialog by remember { mutableStateOf(false) }
     var showHexDialog by remember { mutableStateOf(false) }
     var showAddTemplateDialog by remember { mutableStateOf(false) }
@@ -502,8 +505,14 @@ fun LayerDetailScreen(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
+                                        val tabLabelRes = when (tab) {
+                                            DialerTabId.KEYPAD -> R.string.tab_keypad
+                                            DialerTabId.RECENTS -> R.string.tab_recents
+                                            DialerTabId.CONTACTS -> R.string.tab_contacts
+                                            DialerTabId.STATS -> R.string.tab_stats
+                                        }
                                         Text(
-                                            text = tab.name.lowercase().replaceFirstChar(Char::uppercase),
+                                            text = stringResource(tabLabelRes),
                                             style = MaterialTheme.typography.bodyMedium,
                                             modifier = Modifier.weight(1f)
                                         )
@@ -655,25 +664,35 @@ fun LayerDetailScreen(
                         )
                     }
                     item {
+                        var sim1Draft by remember(state.sim1Label) { mutableStateOf(state.sim1Label) }
+                        var sim2Draft by remember(state.sim2Label) { mutableStateOf(state.sim2Label) }
+                        LaunchedEffect(sim1Draft) {
+                            if (sim1Draft != state.sim1Label) {
+                                delay(300L)
+                                container.customizationRepository.update { it.copy(sim1Label = sim1Draft.take(12)) }
+                            }
+                        }
+                        LaunchedEffect(sim2Draft) {
+                            if (sim2Draft != state.sim2Label) {
+                                delay(300L)
+                                container.customizationRepository.update { it.copy(sim2Label = sim2Draft.take(12)) }
+                            }
+                        }
                         CompactCard {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 OutlinedTextField(
-                                    value = state.sim1Label,
-                                    onValueChange = { txt ->
-                                        scope.launch { container.customizationRepository.update { it.copy(sim1Label = txt.take(12)) } }
-                                    },
+                                    value = sim1Draft,
+                                    onValueChange = { txt -> sim1Draft = txt.take(12) },
                                     label = { Text(stringResource(R.string.settings_sim1_label)) },
                                     singleLine = true,
                                     modifier = Modifier.weight(1f)
                                 )
                                 OutlinedTextField(
-                                    value = state.sim2Label,
-                                    onValueChange = { txt ->
-                                        scope.launch { container.customizationRepository.update { it.copy(sim2Label = txt.take(12)) } }
-                                    },
+                                    value = sim2Draft,
+                                    onValueChange = { txt -> sim2Draft = txt.take(12) },
                                     label = { Text(stringResource(R.string.settings_sim2_label)) },
                                     singleLine = true,
                                     modifier = Modifier.weight(1f)
@@ -796,15 +815,18 @@ fun LayerDetailScreen(
                                             onClick = {},
                                             label = { Text(tpl.message, maxLines = 1) },
                                             trailingIcon = {
-                                                Icon(
-                                                    OneDialIcons.vector(OneDialIcons.Close),
-                                                    contentDescription = stringResource(R.string.action_delete),
-                                                    modifier = Modifier
-                                                        .size(16.dp)
-                                                        .clickable {
-                                                            scope.launch { container.customizationRepository.deleteRejectTemplate(tpl.id) }
-                                                        }
-                                                )
+                                                IconButton(
+                                                    onClick = {
+                                                        scope.launch { container.customizationRepository.deleteRejectTemplate(tpl.id) }
+                                                    },
+                                                    modifier = Modifier.size(28.dp)
+                                                ) {
+                                                    Icon(
+                                                        OneDialIcons.vector(OneDialIcons.Close),
+                                                        contentDescription = stringResource(R.string.action_delete),
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
                                             }
                                         )
                                     }
@@ -844,6 +866,9 @@ fun LayerDetailScreen(
                                                     Text(preset.name, style = MaterialTheme.typography.labelMedium, maxLines = 1)
                                                 }
                                             }
+                                        }
+                                        if (pair.size == 1) {
+                                            Spacer(modifier = Modifier.weight(1f))
                                         }
                                     }
                                 }
@@ -900,17 +925,10 @@ fun LayerDetailScreen(
                         )
                     }
                     item {
-                        val wipedMsg = stringResource(R.string.settings_wiped_toast)
                         ActionCard(
                             label = stringResource(R.string.settings_wipe_local),
                             iconRes = OneDialIcons.DeleteOutline,
-                            onClick = {
-                                scope.launch {
-                                    container.powerToolsRepository.clearBlockedAudit()
-                                    container.customizationRepository.resetAll()
-                                    onShowSnackbar(wipedMsg)
-                                }
-                            }
+                            onClick = { showWipeConfirmDialog = true }
                         )
                     }
                     item {
@@ -931,6 +949,29 @@ fun LayerDetailScreen(
 
             item { Spacer(Modifier.height(24.dp)) }
         }
+    }
+
+    if (showWipeConfirmDialog) {
+        val wipedMsg = stringResource(R.string.settings_wiped_toast)
+        AlertDialog(
+            onDismissRequest = { showWipeConfirmDialog = false },
+            title = { Text(stringResource(R.string.settings_wipe_local)) },
+            text = { Text(stringResource(R.string.settings_wipe_confirm)) },
+            confirmButton = {
+                Button(onClick = {
+                    showWipeConfirmDialog = false
+                    scope.launch {
+                        container.wipeAllLocalData()
+                        onShowSnackbar(wipedMsg)
+                    }
+                }) { Text(stringResource(R.string.action_delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showWipeConfirmDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
     }
 
     if (showResetAllDialog) {
@@ -977,6 +1018,14 @@ fun LayerDetailScreen(
 
     if (showHexDialog) {
         var draftHex by remember { mutableStateOf(state.accentHex) }
+        val normalizedHex = remember(draftHex) {
+            val clean = draftHex.trim().removePrefix("#")
+            if ((clean.length == 6 || clean.length == 8) && clean.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) {
+                "#${clean.uppercase()}"
+            } else {
+                null
+            }
+        }
         AlertDialog(
             onDismissRequest = { showHexDialog = false },
             title = { Text(stringResource(R.string.settings_accent_color)) },
@@ -985,15 +1034,21 @@ fun LayerDetailScreen(
                     value = draftHex,
                     onValueChange = { draftHex = it.take(9) },
                     placeholder = { Text(stringResource(R.string.settings_hex_hint)) },
+                    isError = draftHex.isNotBlank() && normalizedHex == null,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
             },
             confirmButton = {
-                Button(onClick = {
-                    scope.launch { container.customizationRepository.update { it.copy(accentHex = draftHex.trim()) } }
-                    showHexDialog = false
-                }) { Text(stringResource(R.string.action_apply)) }
+                Button(
+                    onClick = {
+                        normalizedHex?.let { validHex ->
+                            scope.launch { container.customizationRepository.update { it.copy(accentHex = validHex) } }
+                            showHexDialog = false
+                        }
+                    },
+                    enabled = normalizedHex != null
+                ) { Text(stringResource(R.string.action_apply)) }
             },
             dismissButton = { TextButton(onClick = { showHexDialog = false }) { Text(stringResource(R.string.action_cancel)) } }
         )
@@ -1050,11 +1105,19 @@ private fun ToggleCard(
             .clickable { onChange(!checked) }
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(label, style = MaterialTheme.typography.titleSmall)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp)
+            )
             Switch(checked = checked, onCheckedChange = onChange)
         }
     }
@@ -1092,13 +1155,14 @@ private fun SliderCard(
     range: ClosedFloatingPointRange<Float>,
     onChange: (Int) -> Unit
 ) {
+    var draftValue by remember(value) { mutableIntStateOf(value) }
     CompactCard {
         Column {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(label, style = MaterialTheme.typography.titleSmall)
                 Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(50.dp)) {
                     Text(
-                        text = "$value$unit",
+                        text = "$draftValue$unit",
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         fontWeight = FontWeight.Bold,
@@ -1107,8 +1171,11 @@ private fun SliderCard(
                 }
             }
             Slider(
-                value = value.toFloat().coerceIn(range.start, range.endInclusive),
-                onValueChange = { onChange(it.toInt()) },
+                value = draftValue.toFloat().coerceIn(range.start, range.endInclusive),
+                onValueChange = { draftValue = it.toInt() },
+                onValueChangeFinished = {
+                    if (draftValue != value) onChange(draftValue)
+                },
                 valueRange = range
             )
         }

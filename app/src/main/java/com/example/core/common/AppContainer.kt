@@ -15,6 +15,7 @@ import com.example.core.data.repository.CustomizationRepository
 import com.example.core.data.repository.PowerToolsRepository
 import com.example.core.data.repository.SettingsRepository
 import com.example.core.data.system.SystemDataSyncer
+import com.example.core.telecom.CallerFastCache
 import com.example.core.telecom.DialerController
 import com.example.core.telecom.DtmfTonePlayer
 import com.example.core.telecom.DualSimManager
@@ -22,6 +23,7 @@ import com.example.core.telecom.SmartCallSensors
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.withContext
 
 class AppContainer(context: Context) {
     val appContext: Context = context.applicationContext
@@ -122,5 +124,14 @@ class AppContainer(context: Context) {
                 (if (walFile.exists()) walFile.length() else 0L) +
                 (if (shmFile.exists()) shmFile.length() else 0L)
         }.getOrDefault(0L)
+    }
+
+    suspend fun wipeAllLocalData() = withContext(dispatchers.io) {
+        database.clearAllTables()
+        mediaStorage.clearAllMedia()
+        customizationDataStore.resetAll()
+        settingsDataStore.resetAll()
+        CallerFastCache.clear()
+        customizationRepository.ensureDefaultRejectTemplates()
     }
 }

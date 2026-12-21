@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,6 +79,9 @@ fun SwipeableOneUiRow(
     var primaryTicked by remember { mutableStateOf(false) }
     var deepTicked by remember { mutableStateOf(false) }
     var isDeepActive by remember { mutableStateOf(false) }
+    val currentOnRightAction by rememberUpdatedState(onRightAction)
+    val currentOnLeftAction by rememberUpdatedState(onLeftAction)
+    val currentOnDeepRightAction by rememberUpdatedState(onDeepRightAction)
 
     val rightColor = swipeActionColor(rightAction)
     val leftColor = swipeActionColor(leftAction)
@@ -229,9 +233,11 @@ fun SwipeableOneUiRow(
                         return@pointerInput
                     }
                     val velocityTracker = VelocityTracker()
+                    var cumulativeDragX = 0f
                     detectHorizontalDragGestures(
                         onDragStart = {
                             velocityTracker.resetTracking()
+                            cumulativeDragX = offsetX.value
                             primaryTicked = false
                             deepTicked = false
                             isDeepActive = false
@@ -253,16 +259,17 @@ fun SwipeableOneUiRow(
                                 velocityPxPerSec = velocityX,
                                 positiveDirection = false
                             )
+                            val deepAction = currentOnDeepRightAction
                             scope.launch {
                                 when {
-                                    onDeepRightAction != null && finalOffset >= deepPx -> {
-                                        onDeepRightAction()
+                                    deepAction != null && finalOffset >= deepPx -> {
+                                        deepAction()
                                     }
                                     triggerRight && rightAction != SwipeAction.DISABLED -> {
-                                        onRightAction()
+                                        currentOnRightAction()
                                     }
                                     triggerLeft && leftAction != SwipeAction.DISABLED -> {
-                                        onLeftAction()
+                                        currentOnLeftAction()
                                     }
                                 }
                                 isDeepActive = false
@@ -286,8 +293,9 @@ fun SwipeableOneUiRow(
                             }
                         },
                         onHorizontalDrag = { change, dragAmount ->
-                            velocityTracker.addPosition(change.uptimeMillis, change.position)
-                            val maxRight = if (onDeepRightAction != null) {
+                            cumulativeDragX += dragAmount
+                            velocityTracker.addPosition(change.uptimeMillis, Offset(cumulativeDragX, 0f))
+                            val maxRight = if (currentOnDeepRightAction != null) {
                                 rowWidthPx * DEEP_MAX_DRAG_FRACTION
                             } else {
                                 (rowWidthPx * MAX_DRAG_FRACTION).coerceAtLeast(rowWidthPx * (effectiveThreshold + 0.08f))

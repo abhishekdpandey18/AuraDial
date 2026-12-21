@@ -71,7 +71,7 @@ object OneDialMotion {
     fun requestHighestRefreshRate(window: Window) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         runCatching {
-            val display = window.context.display ?: return
+            val display = window.context.display
             val currentMode = display.mode
             val bestMode = display.supportedModes
                 .filter { it.physicalWidth == currentMode.physicalWidth && it.physicalHeight == currentMode.physicalHeight }

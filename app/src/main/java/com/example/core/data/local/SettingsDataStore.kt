@@ -118,4 +118,8 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.SAMPLE_DATA_ENABLED] = prefs.sampleDataEnabled
         }
     }
+
+    suspend fun resetAll() {
+        context.oneDialDataStore.edit { it.clear() }
+    }
 }

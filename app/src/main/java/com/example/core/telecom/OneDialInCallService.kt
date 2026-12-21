@@ -3,9 +3,12 @@ package com.example.core.telecom
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.OutcomeReceiver
 import android.os.PowerManager
 import android.telecom.Call
 import android.telecom.CallAudioState
+import android.telecom.CallEndpoint
+import android.telecom.CallEndpointException
 import android.telecom.InCallService
 import android.telecom.VideoProfile
 import com.example.OneDialApp
@@ -14,8 +17,10 @@ import com.example.feature.incall.InCallActivity
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -25,6 +30,8 @@ class OneDialInCallService : InCallService(), InCallServiceBridge {
     private val trackedCalls = mutableListOf<Call>()
     private var isMutedState = false
     private var currentRoute = AudioRouteOption.EARPIECE
+    private var availableEndpoints: List<CallEndpoint> = emptyList()
+    private var dtmfStopJob: Job? = null
 
     private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
         android.util.Log.e("OneDialInCallService", "Async caller hydration error", throwable)
@@ -33,7 +40,6 @@ class OneDialInCallService : InCallService(), InCallServiceBridge {
 
     private val callCallback = object : Call.Callback() {
         override fun onStateChanged(call: Call, state: Int) {
-            publishState(fireFullScreen = false)
             if (state == Call.STATE_DISCONNECTED) {
                 call.unregisterCallback(this)
                 trackedCalls.remove(call)
@@ -42,6 +48,8 @@ class OneDialInCallService : InCallService(), InCallServiceBridge {
                 } else {
                     publishState(fireFullScreen = false)
                 }
+            } else {
+                publishState(fireFullScreen = false)
             }
         }
 
@@ -105,16 +113,42 @@ class OneDialInCallService : InCallService(), InCallServiceBridge {
         }
     }
 
+    @Suppress("DEPRECATION")
+    @Deprecated("Deprecated in API 34; used for pre-API 34 compatibility")
     override fun onCallAudioStateChanged(audioState: CallAudioState?) {
         super.onCallAudioStateChanged(audioState)
-        if (audioState != null) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE && audioState != null) {
             isMutedState = audioState.isMuted
             currentRoute = CallStateHolder.mapAudioRoute(audioState.route)
             publishState(fireFullScreen = false)
         }
     }
 
+    override fun onCallEndpointChanged(callEndpoint: CallEndpoint) {
+        super.onCallEndpointChanged(callEndpoint)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            currentRoute = mapEndpointType(callEndpoint.endpointType)
+            publishState(fireFullScreen = false)
+        }
+    }
+
+    override fun onAvailableCallEndpointsChanged(availableEndpoints: List<CallEndpoint>) {
+        super.onAvailableCallEndpointsChanged(availableEndpoints)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            this.availableEndpoints = availableEndpoints
+        }
+    }
+
+    override fun onMuteStateChanged(isMuted: Boolean) {
+        super.onMuteStateChanged(isMuted)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            isMutedState = isMuted
+            publishState(fireFullScreen = false)
+        }
+    }
+
     override fun onDestroy() {
+        dtmfStopJob?.cancel()
         serviceScope.cancel()
         trackedCalls.forEach { it.unregisterCallback(callCallback) }
         trackedCalls.clear()
@@ -133,7 +167,7 @@ class OneDialInCallService : InCallService(), InCallServiceBridge {
     override fun rejectOrDisconnect() {
         val primary = trackedCalls.firstOrNull() ?: return
         runCatching {
-            if (primary.state == Call.STATE_RINGING) {
+            if (callStateCompat(primary) == Call.STATE_RINGING) {
                 primary.reject(false, null)
             } else {
                 primary.disconnect()
@@ -152,7 +186,7 @@ class OneDialInCallService : InCallService(), InCallServiceBridge {
     override fun toggleHold() {
         val primary = trackedCalls.firstOrNull() ?: return
         runCatching {
-            if (primary.state == Call.STATE_HOLDING) primary.unhold() else primary.hold()
+            if (callStateCompat(primary) == Call.STATE_HOLDING) primary.unhold() else primary.hold()
         }
     }
 
@@ -160,12 +194,34 @@ class OneDialInCallService : InCallService(), InCallServiceBridge {
         if (trackedCalls.size < 2) return
         val first = trackedCalls.removeAt(0)
         trackedCalls.add(first)
+        if (callStateCompat(first) == Call.STATE_ACTIVE) {
+            runCatching { first.hold() }
+        }
         trackedCalls.firstOrNull()?.let { runCatching { it.unhold() } }
         publishState(fireFullScreen = false)
     }
 
     override fun updateAudioRoute(route: AudioRouteOption) {
         runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                val targetType = toEndpointType(route)
+                val endpoint = availableEndpoints.firstOrNull { it.endpointType == targetType }
+                if (endpoint != null) {
+                    requestCallEndpointChange(
+                        endpoint,
+                        mainExecutor,
+                        object : OutcomeReceiver<Void, CallEndpointException> {
+                            override fun onResult(result: Void?) {
+                                currentRoute = route
+                                publishState(fireFullScreen = false)
+                            }
+                            override fun onError(error: CallEndpointException) = Unit
+                        }
+                    )
+                    return@runCatching
+                }
+            }
+            @Suppress("DEPRECATION")
             setAudioRoute(CallStateHolder.toTelecomRoute(route))
             currentRoute = route
             publishState(fireFullScreen = false)
@@ -174,9 +230,41 @@ class OneDialInCallService : InCallService(), InCallServiceBridge {
 
     override fun playDtmf(digit: Char) {
         val primary = trackedCalls.firstOrNull() ?: return
+        dtmfStopJob?.cancel()
         runCatching {
-            primary.playDtmfTone(digit)
             primary.stopDtmfTone()
+            primary.playDtmfTone(digit)
+        }
+        dtmfStopJob = serviceScope.launch {
+            delay(140L)
+            runCatching { primary.stopDtmfTone() }
+        }
+    }
+
+    private fun callStateCompat(call: Call): Int {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            call.details?.state ?: Call.STATE_NEW
+        } else {
+            @Suppress("DEPRECATION")
+            call.state
+        }
+    }
+
+    private fun mapEndpointType(type: Int): AudioRouteOption {
+        return when (type) {
+            CallEndpoint.TYPE_SPEAKER -> AudioRouteOption.SPEAKER
+            CallEndpoint.TYPE_BLUETOOTH -> AudioRouteOption.BLUETOOTH
+            CallEndpoint.TYPE_WIRED_HEADSET -> AudioRouteOption.WIRED_HEADSET
+            else -> AudioRouteOption.EARPIECE
+        }
+    }
+
+    private fun toEndpointType(option: AudioRouteOption): Int {
+        return when (option) {
+            AudioRouteOption.SPEAKER -> CallEndpoint.TYPE_SPEAKER
+            AudioRouteOption.BLUETOOTH -> CallEndpoint.TYPE_BLUETOOTH
+            AudioRouteOption.WIRED_HEADSET -> CallEndpoint.TYPE_WIRED_HEADSET
+            AudioRouteOption.EARPIECE -> CallEndpoint.TYPE_EARPIECE
         }
     }
 
@@ -191,6 +279,7 @@ class OneDialInCallService : InCallService(), InCallServiceBridge {
             ?: telecomName.ifBlank { handleNumber }
         val existing = CallStateHolder.callState.value
         val preserveHydrated = existing.hasCall && existing.number == handleNumber
+        val primaryState = callStateCompat(primary)
         return ActiveCallUiState(
             hasCall = true,
             number = handleNumber,
@@ -198,10 +287,10 @@ class OneDialInCallService : InCallService(), InCallServiceBridge {
             photoUri = fastMeta?.photoUri ?: if (preserveHydrated) existing.photoUri else null,
             hasCustomTheme = fastMeta?.hasCustomTheme ?: if (preserveHydrated) existing.hasCustomTheme else false,
             isHydrated = fastMeta != null || (preserveHydrated && existing.isHydrated),
-            state = primary.state,
+            state = primaryState,
             connectTimeMillis = primary.details?.connectTimeMillis ?: 0L,
             isMuted = isMutedState,
-            isHolding = primary.state == Call.STATE_HOLDING,
+            isHolding = primaryState == Call.STATE_HOLDING,
             hasSecondCall = secondary != null,
             audioRoute = currentRoute,
             simLabel = primary.details?.accountHandle?.id?.takeLast(4)
