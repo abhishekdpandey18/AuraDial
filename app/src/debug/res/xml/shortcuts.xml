@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="keypad"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_keypad_short"
+        android:shortcutLongLabel="@string/shortcut_keypad_long">
+        <intent
+            android:action="com.example.ACTION_OPEN_KEYPAD"
+            android:targetPackage="com.auradial.app.debug"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="favorites"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_favorites_short"
+        android:shortcutLongLabel="@string/shortcut_favorites_long">
+        <intent
+            android:action="com.example.ACTION_OPEN_FAVORITES"
+            android:targetPackage="com.auradial.app.debug"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="missed"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_missed_short"
+        android:shortcutLongLabel="@string/shortcut_missed_long">
+        <intent
+            android:action="com.example.ACTION_OPEN_MISSED"
+            android:targetPackage="com.auradial.app.debug"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="test_call"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_test_call_short"
+        android:shortcutLongLabel="@string/shortcut_test_call_long">
+        <intent
+            android:action="com.example.ACTION_TEST_CALL"
+            android:targetPackage="com.auradial.app.debug"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+</shortcuts>

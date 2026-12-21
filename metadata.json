@@ -1,0 +1,6 @@
+{
+  "name": "AuraDial",
+  "description": "Offline-first Samsung One UI-inspired phone dialer with T9 keypad, swipe-to-call and message gestures, call notes, local analytics, spam screening, and customizable controls.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

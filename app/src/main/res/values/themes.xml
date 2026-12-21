@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.OneDial" parent="android:Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/onedial_bg_light</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <style name="Theme.OneDial.InCall" parent="android:Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/onedial_incall_bg</item>
+        <item name="android:windowDisablePreview">false</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

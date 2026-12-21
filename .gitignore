@@ -1,0 +1,41 @@
+# Gradle & build outputs
+.gradle/
+.kotlin/
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# IDE & OS metadata
+*.iml
+.idea/
+.DS_Store
+Thumbs.db
+.android-preview/
+
+# Local config, secrets & API keys
+local.properties
+keystore.properties
+.env
+.env.*
+!.env.example
+google-services.json
+firebase-debug.log
+
+# Keystores & signing credentials
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+debug.keystore
+
+# Diagnostics & crash dumps
+*.hprof
+*.log

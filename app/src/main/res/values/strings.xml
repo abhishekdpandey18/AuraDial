@@ -1,0 +1,485 @@
+<resources>
+    <string name="app_name">AuraDial</string>
+
+    <!-- Navigation Tabs -->
+    <string name="tab_keypad">Keypad</string>
+    <string name="tab_recents">Recents</string>
+    <string name="tab_contacts">Contacts</string>
+    <string name="tab_stats">Insights</string>
+
+    <!-- Common Actions -->
+    <string name="action_call">Call</string>
+    <string name="action_message">Message</string>
+    <string name="action_whatsapp">WhatsApp</string>
+    <string name="action_add_note">Add note</string>
+    <string name="action_edit_note">Edit note</string>
+    <string name="action_info">Info</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_paste">Paste</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_block">Block</string>
+    <string name="action_unblock">Unblock</string>
+    <string name="action_back">Back</string>
+    <string name="action_close">Close</string>
+    <string name="action_settings">Settings</string>
+    <string name="action_insights">Call insights</string>
+    <string name="action_notes">Call notes</string>
+    <string name="action_blocklist">Blocklist</string>
+    <string name="action_speed_dial">Speed dial</string>
+    <string name="action_diagnostics">Diagnostics</string>
+    <string name="action_create_contact">Add to contacts</string>
+    <string name="action_edit_contact">Edit contact</string>
+    <string name="action_search">Search</string>
+    <string name="action_more_options">More options</string>
+    <string name="action_scroll_to_top">Scroll to top</string>
+    <string name="action_open_settings">Open app settings</string>
+    <string name="action_grant_permissions">Grant permissions</string>
+    <string name="action_sync_now">Sync device data</string>
+    <string name="action_set_default">Set as default</string>
+    <string name="action_dismiss">Dismiss</string>
+    <string name="action_reset">Reset</string>
+    <string name="action_apply">Apply</string>
+    <string name="action_add">Add</string>
+
+    <!-- Keypad -->
+    <string name="keypad_title">Phone</string>
+    <string name="keypad_placeholder">Enter number</string>
+    <string name="keypad_paste_chip">Paste %1$s</string>
+    <string name="keypad_backspace">Backspace</string>
+    <string name="keypad_sim_label">SIM %1$d</string>
+    <string name="keypad_sim_switch">SIM: %1$s</string>
+    <string name="keypad_voicemail_hint">Hold 1 for voicemail</string>
+    <string name="keypad_plus_hint">Hold 0 for +</string>
+    <string name="keypad_speed_dial_empty">Speed dial %1$d is empty. Assign a contact?</string>
+    <string name="keypad_assign_speed_dial">Assign</string>
+    <string name="keypad_copied">Number copied</string>
+    <string name="keypad_no_match">No matching contacts</string>
+    <string name="keypad_match_count">%1$d match</string>
+    <string name="keypad_matches_count">%1$d matches</string>
+    <string name="keypad_add_number">New contact</string>
+    <string name="keypad_send_sms">Message</string>
+    <string name="keypad_voicemail_not_set">No voicemail number configured</string>
+    <string name="keypad_digit_desc">Digit %1$s %2$s</string>
+    <string name="keypad_call_sim_desc">Call using %1$s</string>
+    <string name="keypad_call_desc">Place call</string>
+    <string name="keypad_sub_1">∞</string>
+    <string name="keypad_sub_2">ABC</string>
+    <string name="keypad_sub_3">DEF</string>
+    <string name="keypad_sub_4">GHI</string>
+    <string name="keypad_sub_5">JKL</string>
+    <string name="keypad_sub_6">MNO</string>
+    <string name="keypad_sub_7">PQRS</string>
+    <string name="keypad_sub_8">TUV</string>
+    <string name="keypad_sub_9">WXYZ</string>
+    <string name="keypad_sub_0">+</string>
+    <string name="keypad_sub_star">,</string>
+    <string name="keypad_sub_hash">;</string>
+    <string name="keypad_collapse">Hide keypad</string>
+    <string name="keypad_expand">Open keypad</string>
+    <string name="keypad_one_hand_left">Shift left</string>
+    <string name="keypad_one_hand_right">Shift right</string>
+    <string name="keypad_one_hand_full">Full width</string>
+    <string name="keypad_choose_call_title">Call with</string>
+    <string name="keypad_last_dialed">Recent</string>
+    <string name="keypad_top_match_label">Top match</string>
+    <string name="keypad_clear_all">Clear number</string>
+
+    <!-- Recents -->
+    <string name="recents_title">Recents</string>
+    <string name="recents_search_hint">Search call history</string>
+    <string name="recents_filter_all">All</string>
+    <string name="recents_filter_missed">Missed</string>
+    <string name="recents_filter_incoming">Incoming</string>
+    <string name="recents_filter_outgoing">Outgoing</string>
+    <string name="recents_filter_notes">Notes</string>
+    <string name="recents_filter_blocked">Blocked</string>
+    <string name="recents_filter_sim1">SIM 1</string>
+    <string name="recents_filter_sim2">SIM 2</string>
+    <string name="recents_date_today">Today</string>
+    <string name="recents_date_yesterday">Yesterday</string>
+    <string name="recents_date_this_week">This Week</string>
+    <string name="recents_date_earlier">Earlier</string>
+    <string name="recents_type_incoming">Incoming</string>
+    <string name="recents_type_outgoing">Outgoing</string>
+    <string name="recents_type_missed">Missed</string>
+    <string name="recents_type_rejected">Rejected</string>
+    <string name="recents_type_blocked">Blocked</string>
+    <string name="recents_unknown_caller">Unknown caller</string>
+    <string name="recents_empty_title">No calls yet</string>
+    <string name="recents_empty_subtitle">Grant Call Log permission to view your recent calls.</string>
+    <string name="recents_empty_filter">No %1$s calls found</string>
+    <string name="recents_clear_filter">Show all</string>
+    <string name="recents_deleted_snackbar">Call entry removed</string>
+    <string name="recents_batch_deleted_snackbar">%1$d entries removed</string>
+    <string name="recents_batch_selected">%1$d selected</string>
+    <string name="recents_batch_blocked">Blocked %1$d numbers</string>
+    <string name="recents_delete_confirm_title">Delete call entry?</string>
+    <string name="recents_delete_confirm_body">Remove %1$s from your call history?</string>
+    <string name="recents_swipe_confirm_title">Place call?</string>
+    <string name="recents_swipe_confirm_body">Call %1$s now?</string>
+    <string name="recents_call_count">%1$s (%2$d)</string>
+    <string name="recents_note_badge">Has note</string>
+    <string name="recents_duration_zero">Unanswered</string>
+    <string name="recents_timeline">Timeline</string>
+    <string name="recents_remind">Remind</string>
+    <string name="recents_deep_sim2">SIM 2</string>
+    <string name="recents_deep_whatsapp">WhatsApp</string>
+    <string name="recents_history_title">Call Timeline</string>
+    <string name="recents_history_summary">%1$d calls • %2$s</string>
+    <string name="recents_export_csv">Export CSV</string>
+    <string name="recents_export_text">Share Text</string>
+    <string name="recents_history_empty">No calls recorded for this contact.</string>
+    <string name="recents_remind_title">Callback reminder</string>
+    <string name="recents_search_hint_extended">Search names, numbers, notes</string>
+    <plurals name="recents_missed_subtitle">
+        <item quantity="one">%d missed call</item>
+        <item quantity="other">%d missed calls</item>
+    </plurals>
+    <string name="recents_all_caught_up">All caught up</string>
+    <string name="recents_swipe_call_label">Call</string>
+    <string name="recents_swipe_message_label">Message</string>
+    <string name="recents_swipe_whatsapp_label">WhatsApp</string>
+    <string name="recents_swipe_note_label">Note</string>
+    <string name="recents_blocked_toast">Blocked %1$s</string>
+
+    <!-- Contacts -->
+    <string name="contacts_title">Contacts</string>
+    <string name="contacts_search_hint">Search contacts</string>
+    <string name="contacts_favorites">Favorites</string>
+    <string name="contacts_empty_title">No contacts yet</string>
+    <string name="contacts_empty_subtitle">Allow Contacts access to view your saved contacts.</string>
+    <string name="contacts_no_results">No contacts match \"%1$s\"</string>
+    <string name="contacts_section_star">★</string>
+    <string name="contacts_recent_calls_count">%1$d recent calls</string>
+    <string name="contacts_favorite_add">Add to favorites</string>
+    <string name="contacts_favorite_remove">Remove from favorites</string>
+    <string name="contacts_default_label">Mobile</string>
+    <string name="contacts_notes_header">Private notes</string>
+    <string name="contacts_no_notes">No notes saved yet.</string>
+    <string name="contacts_new_contact_sheet">New contact</string>
+    <string name="contacts_name_label">Full name</string>
+    <string name="contacts_phone_label">Phone number</string>
+    <string name="contacts_label_field">Label</string>
+    <string name="contacts_call_screen_chip">Call Screen</string>
+    <plurals name="contacts_count_subtitle">
+        <item quantity="one">%d contact</item>
+        <item quantity="other">%d contacts</item>
+    </plurals>
+
+    <!-- Call Notes -->
+    <string name="notes_title">Call notes</string>
+    <string name="notes_search_hint">Search notes</string>
+    <string name="notes_empty_title">No private notes yet</string>
+    <string name="notes_empty_subtitle">Attach local-only notes to any call or contact.</string>
+    <string name="notes_input_hint">Write a private note…</string>
+    <string name="notes_saved">Note saved</string>
+    <string name="notes_deleted">Note deleted</string>
+    <string name="notes_for_number">Note for %1$s</string>
+
+    <!-- In-Call & Studio -->
+    <string name="incall_status_dialing">Calling…</string>
+    <string name="incall_status_ringing">Incoming call</string>
+    <string name="incall_status_active">Active</string>
+    <string name="incall_status_holding">On hold</string>
+    <string name="incall_status_ended">Call ended</string>
+    <string name="incall_status_connecting">Connecting…</string>
+    <string name="incall_hd_badge">HD</string>
+    <string name="incall_mute">Mute</string>
+    <string name="incall_keypad">Keypad</string>
+    <string name="incall_speaker">Speaker</string>
+    <string name="incall_audio">Audio</string>
+    <string name="incall_hold">Hold</string>
+    <string name="incall_resume">Resume</string>
+    <string name="incall_swap">Swap</string>
+    <string name="incall_note">Note</string>
+    <string name="incall_end">End call</string>
+    <string name="incall_answer">Answer</string>
+    <string name="incall_decline">Decline</string>
+    <string name="incall_swipe_hint">Swipe to answer</string>
+    <string name="incall_audio_earpiece">Earpiece</string>
+    <string name="incall_audio_speaker">Speaker</string>
+    <string name="incall_audio_bluetooth">Bluetooth</string>
+    <string name="incall_audio_wired">Headset</string>
+    <string name="incall_no_active_call">No active call</string>
+    <string name="incall_notification_channel">Active Calls</string>
+    <string name="incall_notification_channel_desc">Incoming and ongoing call notifications</string>
+    <string name="incall_notification_ongoing">Ongoing call</string>
+    <string name="incall_notification_incoming">Incoming call</string>
+
+    <!-- Caller Studio -->
+    <string name="studio_title">Caller Studio</string>
+    <string name="studio_test_caller_name">Test Caller</string>
+    <string name="studio_test_caller_number">000-000-0000</string>
+    <string name="studio_test_ring">Test Ring</string>
+    <string name="studio_delay_sec">%1$ds delay</string>
+    <string name="studio_test_ring_scheduled">Ring in %1$ds</string>
+    <string name="studio_incoming">Incoming</string>
+    <string name="studio_ongoing">Ongoing</string>
+    <string name="studio_bg_type">Background</string>
+    <string name="studio_gradient">Gradient</string>
+    <string name="studio_pick_media">Photo / Video</string>
+    <string name="studio_browse">Pick</string>
+    <string name="studio_media_saved">Media saved</string>
+    <string name="studio_dim">Dim</string>
+    <string name="studio_blur">Blur</string>
+    <string name="studio_vignette">Vignette</string>
+    <string name="studio_reset_override">Reset theme</string>
+    <string name="studio_override_cleared">Using global theme</string>
+    <string name="studio_answer_style">Answer Style</string>
+    <string name="studio_avatar_layout">Avatar Layout</string>
+    <string name="studio_button_grid">Button Grid</string>
+    <string name="studio_button_shape">Button Shape</string>
+    <string name="studio_caller_notes">Caller Notes</string>
+    <string name="studio_video_audio">Video Ringtone</string>
+
+    <!-- Post-Call & Reminders -->
+    <string name="postcall_title">Call Ended</string>
+    <string name="postcall_remind_15m">Remind 15m</string>
+    <string name="postcall_remind_1h">Remind 1h</string>
+    <string name="postcall_remind_custom">Custom</string>
+    <string name="postcall_custom_title">Remind in</string>
+    <string name="postcall_custom_hint">Minutes (1–1440)</string>
+    <string name="postcall_reminder_set">Reminder set (%1$dm)</string>
+    <string name="reminder_channel_name">Callback Reminders</string>
+    <string name="reminder_notif_title">Call back %1$s</string>
+    <string name="shortcut_test_call_short">Test Call</string>
+    <string name="shortcut_test_call_long">Simulate incoming call</string>
+
+    <!-- Stats / Call Insights -->
+    <string name="stats_title">Call insights</string>
+    <string name="stats_subtitle">Offline analytics</string>
+    <string name="stats_period_week">7 days</string>
+    <string name="stats_period_month">30 days</string>
+    <string name="stats_period_all">All time</string>
+    <string name="stats_total_talk_time">Talk time</string>
+    <string name="stats_total_calls">Calls</string>
+    <string name="stats_missed_calls">Missed</string>
+    <string name="stats_avg_duration">Avg. duration</string>
+    <string name="stats_direction_split">Call breakdown</string>
+    <string name="stats_missed_trend">Missed (7 days)</string>
+    <string name="stats_top_contacts">Top contacts</string>
+    <string name="stats_empty">No call history yet.</string>
+    <string name="stats_calls_count">%1$d calls</string>
+
+    <!-- Blocklist -->
+    <string name="blocklist_title">Blocklist</string>
+    <string name="blocklist_subtitle">Offline call screening</string>
+    <string name="blocklist_add_rule">Add rule</string>
+    <string name="blocklist_pattern_hint">Number or prefix</string>
+    <string name="blocklist_label_hint">Label (optional)</string>
+    <string name="blocklist_type_exact">Exact</string>
+    <string name="blocklist_type_prefix">Prefix</string>
+    <string name="blocklist_type_unknown">Unknown</string>
+    <string name="blocklist_blocked_count">%1$d blocked</string>
+    <string name="blocklist_empty">No screening rules yet.</string>
+    <string name="blocklist_rule_added">Rule added</string>
+    <string name="blocklist_rule_removed">Rule removed</string>
+    <string name="blocklist_default_dialer_note">Set default dialer to screen live calls.</string>
+
+    <!-- Speed Dial -->
+    <string name="speed_dial_title">Speed dial</string>
+    <string name="speed_dial_subtitle">Long-press 2–9</string>
+    <string name="speed_dial_slot">Slot %1$d</string>
+    <string name="speed_dial_unassigned">Tap to assign</string>
+    <string name="speed_dial_pick_contact">Assign digit %1$d</string>
+    <string name="speed_dial_assigned">Assigned %1$s to %2$d</string>
+    <string name="speed_dial_cleared">Cleared slot %1$d</string>
+
+    <!-- 10-Layer Zero-Clutter Settings -->
+    <string name="settings_title">Customize</string>
+    <string name="layer_theme">Theme &amp; Surface</string>
+    <string name="layer_caller">Caller Studio</string>
+    <string name="layer_keypad">Keypad</string>
+    <string name="layer_recents">Recents List</string>
+    <string name="layer_swipe">Swipe Gestures</string>
+    <string name="layer_navigation">Navigation</string>
+    <string name="layer_contacts">Contacts</string>
+    <string name="layer_sim">SIM &amp; Calling</string>
+    <string name="layer_protection">Protection</string>
+    <string name="layer_presets">Presets &amp; Backup</string>
+
+    <string name="settings_default_dialer">Default Dialer</string>
+    <string name="settings_default_dialer_active">Active</string>
+    <string name="settings_default_dialer_inactive">Set</string>
+    <string name="settings_theme_mode">Mode</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_amoled">AMOLED</string>
+    <string name="settings_dynamic_color">Dynamic Color</string>
+    <string name="settings_accent_color">Accent</string>
+    <string name="settings_hex_hint">#00B755</string>
+    <string name="settings_corner_radius">Corner Radius</string>
+    <string name="settings_surface_style">Surface Style</string>
+
+    <string name="settings_keypad_height">Height</string>
+    <string name="settings_digit_size">Digit Size</string>
+    <string name="settings_key_shape">Key Shape</string>
+    <string name="settings_sub_labels">A–Z Labels</string>
+    <string name="settings_t9_highlight">T9 Highlight</string>
+    <string name="settings_dtmf">DTMF Tones</string>
+    <string name="settings_haptics">Haptics</string>
+
+    <string name="settings_row_density">Density</string>
+    <string name="settings_avatar_style">Avatar Style</string>
+    <string name="settings_time_format">Time Format</string>
+    <string name="settings_group_calls">Group Calls</string>
+    <string name="settings_duration_sim">Duration &amp; SIM</string>
+    <string name="settings_tap_action">Tap Action</string>
+
+    <string name="settings_swipe_right">Swipe Right</string>
+    <string name="settings_swipe_left">Swipe Left</string>
+    <string name="settings_trigger_dist">Trigger Distance</string>
+    <string name="settings_swipe_tick">Haptic Tick</string>
+    <string name="settings_confirm_swipe_call">Confirm Call</string>
+
+    <string name="settings_header_mode">One UI Header</string>
+    <string name="settings_start_tab">Start Tab</string>
+    <string name="settings_bar_style">Bottom Bar</string>
+    <string name="settings_tab_visibility">Tabs</string>
+
+    <string name="settings_sort_by">Sort By</string>
+    <string name="settings_favorites_layout">Favorites</string>
+    <string name="settings_fast_scroller">Fast Scroller</string>
+    <string name="settings_scroller_bubble">Index Bubble</string>
+
+    <string name="settings_default_sim">Default SIM</string>
+    <string name="settings_sim_ask">Ask</string>
+    <string name="settings_sim_1">SIM 1</string>
+    <string name="settings_sim_2">SIM 2</string>
+    <string name="settings_sim_memory">SIM Memory</string>
+    <string name="settings_postcall_sheet">Post-Call Sheet</string>
+    <string name="settings_flip_silence">Flip to Silence</string>
+    <string name="settings_auto_speaker">Auto-Speaker</string>
+    <string name="settings_connect_vibrate">Connect Vibrate</string>
+
+    <string name="settings_block_unknown">Block Unknown</string>
+    <string name="settings_reject_templates">Reject Replies</string>
+    <string name="settings_quiet_hours">Quiet Hours</string>
+    <string name="settings_quiet_vip">Allow Starred</string>
+    <string name="settings_quiet_start">Start Hour</string>
+    <string name="settings_quiet_end">End Hour</string>
+
+    <string name="settings_built_in_presets">Built-in Presets</string>
+    <string name="settings_custom_presets">Saved Presets</string>
+    <string name="settings_save_preset">Save Preset</string>
+    <string name="settings_preset_name_hint">Preset name</string>
+    <string name="settings_preset_applied">Applied %1$s</string>
+    <string name="settings_preset_saved">Preset saved</string>
+    <string name="settings_backup_export">Export JSON</string>
+    <string name="settings_backup_import">Import JSON</string>
+    <string name="settings_backup_exported">Backup exported</string>
+    <string name="settings_backup_imported">Backup imported</string>
+    <string name="settings_backup_failed">Failed: %1$s</string>
+    <string name="settings_reset_layer">Reset Layer</string>
+    <string name="settings_reset_all">Reset All</string>
+    <string name="settings_reset_confirm">Reset all 10 layers to defaults?</string>
+
+    <string name="settings_action_call">Call</string>
+    <string name="settings_action_sim1">SIM 1</string>
+    <string name="settings_action_sim2">SIM 2</string>
+    <string name="settings_action_message">Message</string>
+    <string name="settings_action_whatsapp">WhatsApp</string>
+    <string name="settings_action_note">Note</string>
+    <string name="settings_action_disabled">Off</string>
+
+    <!-- Diagnostics -->
+    <string name="diag_title">Diagnostics</string>
+    <string name="diag_app_version">App version</string>
+    <string name="diag_default_dialer">Default dialer</string>
+    <string name="diag_role_granted">Granted</string>
+    <string name="diag_role_not_granted">Not granted</string>
+    <string name="diag_db_size">Database size</string>
+    <string name="diag_contacts_cached">Cached contacts</string>
+    <string name="diag_calls_cached">Cached call logs</string>
+    <string name="diag_notes_count">Private notes</string>
+    <string name="diag_block_rules">Block rules</string>
+    <string name="diag_memory">JVM memory</string>
+    <string name="diag_low_ram">Low-RAM mode</string>
+    <string name="diag_yes">Yes</string>
+    <string name="diag_no">No</string>
+    <string name="diag_perm_granted">Granted</string>
+    <string name="diag_perm_denied">Denied</string>
+
+    <!-- Errors & Intents -->
+    <string name="error_no_sms_app">No messaging app available</string>
+    <string name="error_no_whatsapp">Unable to open WhatsApp</string>
+    <string name="error_call_failed">Unable to place call</string>
+    <string name="error_permission_rationale_title">Phone access needed</string>
+    <string name="error_permission_rationale_body">AuraDial keeps all contacts and call history strictly offline.</string>
+    <!-- Phase 3 Part 2: Contacts, Studio, Protection, Privacy, Analytics, Shortcuts & Diagnostics -->
+    <string name="contacts_duplicates_banner">%1$d duplicate numbers detected</string>
+    <string name="contacts_duplicates_review">Review</string>
+    <string name="contacts_duplicates_title">Duplicate numbers</string>
+    <string name="contacts_ice_banner">Emergency contacts (ICE)</string>
+    <string name="contacts_ice_badge">ICE</string>
+    <string name="contacts_work_badge">Work</string>
+    <string name="contacts_event_label">Birthday / Event</string>
+    <string name="contacts_qr_share">QR Code</string>
+    <string name="contacts_vcard_share">Share vCard</string>
+    <string name="contacts_ringtone_shortcut">Ringtone</string>
+    <string name="contacts_preferred_sim">Preferred SIM</string>
+    <string name="contacts_sim_auto">Auto</string>
+    <string name="contacts_qr_title">Contact QR</string>
+    <string name="contacts_qr_hint">Scan offline to import vCard</string>
+    <string name="contacts_call_theme_assigned">Custom theme</string>
+    <string name="contacts_fav_move_left">Move earlier</string>
+    <string name="contacts_fav_move_right">Move later</string>
+    <string name="contacts_sort_toggle">Sort: %1$s</string>
+    <string name="contacts_sort_first">First</string>
+    <string name="contacts_sort_last">Last</string>
+
+    <string name="studio_contrast_guard">Contrast Guard</string>
+    <string name="studio_mesh_shader">AGSL Mesh</string>
+    <string name="incall_area_tag_prefix">%1$s</string>
+    <string name="incall_return_banner">Return to active call</string>
+    <string name="incall_conference_merge">Merge</string>
+    <string name="incall_conference_separate">Separate</string>
+
+    <string name="settings_contacts_only">Contacts Only</string>
+    <string name="settings_silent_drop">Silent Drop</string>
+    <string name="settings_quiet_repeat">Allow Repeat (2/3m)</string>
+    <string name="settings_flag_secure">Privacy Screen</string>
+    <string name="settings_privacy_lock">Lock Notes &amp; Stats</string>
+    <string name="settings_search_hint">Search settings</string>
+    <string name="settings_sim1_label">SIM 1 Label</string>
+    <string name="settings_sim2_label">SIM 2 Label</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_lang_system">System</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_wipe_local">Wipe Local Data</string>
+    <string name="settings_wipe_confirm">Delete all local notes, rules, presets, and cached records?</string>
+    <string name="settings_wiped_toast">Local data wiped</string>
+    <string name="settings_audit_log">Blocked Audit Log</string>
+    <string name="settings_audit_empty">No blocked calls logged yet.</string>
+    <string name="settings_audit_clear">Clear log</string>
+    <string name="settings_layer_matches">Matching settings</string>
+
+    <string name="privacy_lock_title">Unlock Private Data</string>
+    <string name="privacy_lock_desc">Verify your device lock to view private notes and call insights.</string>
+    <string name="privacy_lock_button">Unlock</string>
+    <string name="privacy_lock_no_screen_lock">Set a device PIN or biometric lock to enable this protection.</string>
+
+    <string name="stats_peak_hours">Peak hours (24h)</string>
+    <string name="speed_dial_telegram">Telegram</string>
+    <string name="speed_dial_signal">Signal</string>
+    <string name="blocklist_wildcard_hint">Tip: Use 140* for prefix blocking</string>
+
+    <string name="shortcut_keypad_short">Keypad</string>
+    <string name="shortcut_keypad_long">Open dialer keypad</string>
+    <string name="shortcut_favorites_short">Favorites</string>
+    <string name="shortcut_favorites_long">View favorite contacts</string>
+    <string name="shortcut_missed_short">Missed</string>
+    <string name="shortcut_missed_long">View missed calls</string>
+
+    <string name="diag_slow_frames">Slow frames (&gt;24ms)</string>
+    <string name="diag_last_frame_ms">Last frame</string>
+    <string name="diag_reset_frames">Reset counter</string>
+    <string name="diag_perm_contacts">Contacts permission</string>
+    <string name="diag_perm_call_log">Call log permission</string>
+    <string name="diag_perm_call_phone">Call phone permission</string>
+</resources>

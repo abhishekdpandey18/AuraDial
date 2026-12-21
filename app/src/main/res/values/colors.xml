@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="onedial_call_green">#FF00B755</color>
+    <color name="onedial_bg_light">#FFF2F2F7</color>
+    <color name="onedial_bg_dark">#FF0B0C0E</color>
+    <color name="onedial_incall_bg">#FF000000</color>
+</resources>
