@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/onedial_icon_foreground_1797796255008"
+        android:drawable="@drawable/auradial_dark_icon_1797867365415"
         android:gravity="center" />
 </layer-list>
