@@ -6,14 +6,17 @@
 
 **An offline-first, 120Hz Android phone dialer with Live Caller Studio, smart T9 intelligence, and zero network permissions.**
 
+<sub>✨ Vibecoded using **Google AI Studio**</sub>
+
 [![Android CI](https://github.com/abhishekdpandey18/AuraDial/actions/workflows/android-ci.yml/badge.svg)](https://github.com/abhishekdpandey18/AuraDial/actions/workflows/android-ci.yml)
 ![Platform](https://img.shields.io/badge/Android-7.0%2B%20(API%2024–37)-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.4.21-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)
+![Vibecoded](https://img.shields.io/badge/Vibecoded%20with-Google%20AI%20Studio-8E75B2?logo=google&logoColor=white)
 ![Offline](https://img.shields.io/badge/INTERNET%20Permission-None%20(100%25%20Offline)-00C853)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-[Screenshots](#-screenshots) · [Features](#-key-features) · [Architecture](#-architecture-lock) · [Privacy](#-privacy-by-design) · [Build & Install](#-build--install)
+[Screenshots](#-screenshots) · [Features](#-key-features) · [Architecture](#-architecture-lock) · [Privacy](#-privacy-by-design) · [Build & Install](#-build--install) · [Releases](https://github.com/abhishekdpandey18/AuraDial/releases)
 
 </div>
 
@@ -160,5 +163,5 @@ A template is provided in [`keystore.properties.example`](keystore.properties.ex
 ---
 
 <div align="center">
-  <sub>Built with Kotlin &amp; Jetpack Compose · Licensed under <a href="LICENSE">MIT</a></sub>
+  <sub>Vibecoded using Google AI Studio · Built with Kotlin &amp; Jetpack Compose · Licensed under <a href="LICENSE">MIT</a></sub>
 </div>
