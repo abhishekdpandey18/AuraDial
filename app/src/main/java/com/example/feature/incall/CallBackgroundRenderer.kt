@@ -27,13 +27,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -46,7 +49,11 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.core.domain.CallBackgroundType
 import com.example.core.domain.DialerCustomizationState
+import com.example.core.domain.MediaFramingConfig
+import com.example.core.domain.MediaScaleMode
+import com.example.core.domain.VideoAudioMode
 import com.example.core.ui.OneDialMotion
+import kotlinx.coroutines.delay
 import java.io.File
 import kotlin.math.cos
 import kotlin.math.sin
@@ -87,12 +94,18 @@ fun CallBackgroundRenderer(
     vignettePercent: Int = 25,
     autoContrastGuard: Boolean = true,
     isLowRamDevice: Boolean,
+    lowRamVideoFallback: com.example.core.domain.LowRamVideoFallbackMode = com.example.core.domain.LowRamVideoFallbackMode.AUTO,
+    framing: MediaFramingConfig = MediaFramingConfig.DEFAULT,
     modifier: Modifier = Modifier
 ) {
+    val fallbackFromVideo = when (lowRamVideoFallback) {
+        com.example.core.domain.LowRamVideoFallbackMode.AUTO -> isLowRamDevice
+        com.example.core.domain.LowRamVideoFallbackMode.ALWAYS -> true
+        com.example.core.domain.LowRamVideoFallbackMode.OFF -> false
+    }
     val effectiveBlur = if (isLowRamDevice || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) 0.dp else blurDp.dp
     val mediaExists = remember(mediaPath) { !mediaPath.isNullOrBlank() && File(mediaPath).exists() }
 
-    // Dynamic Contrast Guard: lift scrim dimness automatically to ensure >= 4.5:1 text legibility
     val palette = DialerCustomizationState.BUILT_IN_GRADIENTS
         .getOrElse(gradientPresetIndex) { DialerCustomizationState.BUILT_IN_GRADIENTS.first() }
     val safeDimPercent = remember(backgroundType, dimPercent, autoContrastGuard, palette) {
@@ -108,10 +121,29 @@ fun CallBackgroundRenderer(
         )
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    val colorFilter = remember(framing.brightnessPercent, framing.contrastPercent, framing.saturationPercent) {
+        buildFramingColorFilter(
+            brightnessPercent = framing.brightnessPercent,
+            contrastPercent = framing.contrastPercent,
+            saturationPercent = framing.saturationPercent
+        )
+    }
+    val contentScale = remember(framing.scaleMode) {
+        computeImageContentScale(framing.scaleMode)
+    }
+    val transformModifier = Modifier.graphicsLayer {
+        val zoom = framing.zoomScale()
+        val flip = if (framing.mirror) -1f else 1f
+        scaleX = zoom * flip
+        scaleY = zoom
+        rotationZ = framing.sanitizedRotation().toFloat()
+        translationX = framing.normalizedPanX() * size.width * 0.45f
+        translationY = framing.normalizedPanY() * size.height * 0.45f
+    }
+
+    Box(modifier = modifier.fillMaxSize().clipToBounds()) {
         when {
-            backgroundType == CallBackgroundType.VIDEO && isVideo && mediaExists && !isLowRamDevice -> {
-                // Frame-1 static fallback renders instantly while VideoView mounts and prepares post-frame.
+            backgroundType == CallBackgroundType.VIDEO && isVideo && mediaExists && !fallbackFromVideo -> {
                 var attachVideo by remember(mediaPath) { mutableStateOf(false) }
                 var videoPrepared by remember(mediaPath) { mutableStateOf(false) }
                 LaunchedEffect(mediaPath) {
@@ -133,32 +165,61 @@ fun CallBackgroundRenderer(
                         )
                 )
                 if (attachVideo) {
-                    key(mediaPath) {
-                        CallVideoBackground(
-                            videoPath = mediaPath.orEmpty(),
-                            audioEnabled = videoAudioEnabled,
-                            onPrepared = { videoPrepared = true },
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer { alpha = videoAlpha }
-                                .then(if (effectiveBlur > 0.dp) Modifier.blur(effectiveBlur) else Modifier)
-                        )
-                    }
+                    CallVideoBackground(
+                        videoPath = mediaPath.orEmpty(),
+                        audioEnabled = videoAudioEnabled,
+                        framing = framing,
+                        onPrepared = { videoPrepared = true },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(transformModifier)
+                            .graphicsLayer { alpha = videoAlpha }
+                            .then(if (effectiveBlur > 0.dp) Modifier.blur(effectiveBlur) else Modifier)
+                    )
+                }
+                // Lightweight brightness tint overlay for SurfaceView video since VideoView skips Compose ColorFilter.
+                val bright = framing.brightnessPercent
+                if (bright != 0) {
+                    val overlayColor = if (bright > 0) Color.White else Color.Black
+                    val overlayAlpha = (kotlin.math.abs(bright) / 100f).coerceIn(0f, 0.5f)
+                    Box(modifier = Modifier.fillMaxSize().background(overlayColor.copy(alpha = overlayAlpha)))
                 }
             }
-            (backgroundType == CallBackgroundType.IMAGE || backgroundType == CallBackgroundType.VIDEO) && !isVideo && mediaExists -> {
+            (backgroundType == CallBackgroundType.IMAGE || (backgroundType == CallBackgroundType.VIDEO && mediaExists)) && mediaExists -> {
                 val context = LocalContext.current
+                val imageRequest = remember(mediaPath) {
+                    ImageRequest.Builder(context)
+                        .data(File(mediaPath.orEmpty()))
+                        .crossfade(false)
+                        .build()
+                }
+                // Fit mode renders a soft blurred backdrop behind letterboxed media for One UI polish.
+                if (framing.scaleMode == MediaScaleMode.FIT) {
+                    AsyncImage(
+                        model = imageRequest,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        colorFilter = colorFilter,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (!isLowRamDevice && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                    Modifier.blur(20.dp)
+                                } else {
+                                    Modifier
+                                }
+                            )
+                    )
+                    Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
+                }
                 AsyncImage(
-                    model = remember(mediaPath) {
-                        ImageRequest.Builder(context)
-                            .data(File(mediaPath.orEmpty()))
-                            .crossfade(false)
-                            .build()
-                    },
+                    model = imageRequest,
                     contentDescription = null,
-                    contentScale = ContentScale.Crop,
+                    contentScale = contentScale,
+                    colorFilter = colorFilter,
                     modifier = Modifier
                         .fillMaxSize()
+                        .then(transformModifier)
                         .then(if (effectiveBlur > 0.dp) Modifier.blur(effectiveBlur) else Modifier)
                 )
             }
@@ -223,6 +284,63 @@ fun CallBackgroundRenderer(
     }
 }
 
+fun computeImageContentScale(scaleMode: MediaScaleMode): ContentScale = when (scaleMode) {
+    MediaScaleMode.FILL -> ContentScale.Crop
+    MediaScaleMode.FIT -> ContentScale.Fit
+    MediaScaleMode.ZOOM -> ContentScale.Crop
+    MediaScaleMode.STRETCH -> ContentScale.FillBounds
+}
+
+fun computeVideoVolume(audioEnabled: Boolean, mode: VideoAudioMode): Float {
+    if (!audioEnabled) return 0f
+    return when (mode) {
+        VideoAudioMode.MUTE -> 0f
+        VideoAudioMode.SOFT -> 0.30f
+        VideoAudioMode.FULL -> 1.0f
+    }
+}
+
+/**
+ * Pure ColorMatrix calculation combining saturation, contrast, and brightness adjustments.
+ */
+fun computeFramingColorMatrixValues(
+    brightnessPercent: Int,
+    contrastPercent: Int,
+    saturationPercent: Int
+): FloatArray? {
+    val b = brightnessPercent.coerceIn(-50, 50)
+    val c = contrastPercent.coerceIn(50, 150)
+    val s = saturationPercent.coerceIn(0, 200)
+    if (b == 0 && c == 100 && s == 100) return null
+
+    val sat = s / 100f
+    val contrast = c / 100f
+    val brightnessOffset = (b / 100f) * 255f
+    val contrastTranslate = (-0.5f * contrast + 0.5f) * 255f + brightnessOffset
+
+    val invSat = 1f - sat
+    val rLum = 0.213f * invSat
+    val gLum = 0.715f * invSat
+    val bLum = 0.072f * invSat
+
+    return floatArrayOf(
+        (rLum + sat) * contrast, gLum * contrast, bLum * contrast, 0f, contrastTranslate,
+        rLum * contrast, (gLum + sat) * contrast, bLum * contrast, 0f, contrastTranslate,
+        rLum * contrast, gLum * contrast, (bLum + sat) * contrast, 0f, contrastTranslate,
+        0f, 0f, 0f, 1f, 0f
+    )
+}
+
+fun buildFramingColorFilter(
+    brightnessPercent: Int,
+    contrastPercent: Int,
+    saturationPercent: Int
+): ColorFilter? {
+    val values = computeFramingColorMatrixValues(brightnessPercent, contrastPercent, saturationPercent)
+        ?: return null
+    return ColorFilter.colorMatrix(ColorMatrix(values))
+}
+
 /**
  * Computes a minimum safe dim percentage so foreground white text achieves >= 4.5:1 contrast.
  */
@@ -249,7 +367,6 @@ private fun AgslMeshCallBackground(
     modifier: Modifier = Modifier
 ) {
     val shader = remember { RuntimeShader(MESH_SHADER_AGSL) }
-    val brush = remember(shader) { ShaderBrush(shader) }
     val c0 = Color(palette[0])
     val c1 = Color(palette[1])
     val c2 = Color(palette[2])
@@ -271,7 +388,7 @@ private fun AgslMeshCallBackground(
         shader.setFloatUniform("colorA", c0.red, c0.green, c0.blue)
         shader.setFloatUniform("colorB", c1.red, c1.green, c1.blue)
         shader.setFloatUniform("colorC", c2.red, c2.green, c2.blue)
-        drawRect(brush = brush)
+        drawRect(brush = ShaderBrush(shader))
     }
 }
 
@@ -322,31 +439,61 @@ private fun CanvasMeshCallBackground(
 }
 
 /**
- * Lightweight lifecycle-aware looping VideoView wrapper.
- * Pauses cleanly on ON_PAUSE and stops/releases playback on dispose.
+ * Lightweight lifecycle-aware looping VideoView wrapper with framing, playback speed, audio mode,
+ * and optional start/end loop trimming.
  */
 @Composable
 private fun CallVideoBackground(
     videoPath: String,
     audioEnabled: Boolean,
+    framing: MediaFramingConfig,
     onPrepared: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
-    var videoViewRef by remember { mutableStateOf<VideoView?>(null) }
-    var mediaPlayerRef by remember { mutableStateOf<MediaPlayer?>(null) }
+    var videoViewRef by remember(videoPath) { mutableStateOf<VideoView?>(null) }
+    var mediaPlayerRef by remember(videoPath) { mutableStateOf<MediaPlayer?>(null) }
+    var isPrepared by remember(videoPath) { mutableStateOf(false) }
+    var lastAppliedSpeed by remember(videoPath) { mutableStateOf<Float?>(null) }
+    var durationMs by remember(videoPath) { mutableStateOf(0) }
 
-    DisposableEffect(lifecycleOwner) {
+    val startPct = framing.loopStartPercent.coerceIn(0, 90)
+    val endPct = framing.loopEndPercent.coerceIn(startPct + 5, 100)
+    val needsLoopTrim = startPct > 0 || endPct < 100
+
+    LaunchedEffect(videoPath, durationMs, startPct, endPct, needsLoopTrim) {
+        if (!needsLoopTrim || durationMs <= 0) return@LaunchedEffect
+        val startMs = (durationMs * startPct) / 100
+        val endMs = (durationMs * endPct) / 100
+        if (startMs >= endMs) return@LaunchedEffect
+        while (true) {
+            delay(200L)
+            val view = videoViewRef ?: continue
+            runCatching {
+                if (isPrepared && view.isPlaying && view.currentPosition >= endMs) {
+                    view.seekTo(startMs)
+                }
+            }
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, videoPath) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_PAUSE -> runCatching { videoViewRef?.pause() }
-                Lifecycle.Event.ON_RESUME -> runCatching { videoViewRef?.start() }
+                Lifecycle.Event.ON_PAUSE -> runCatching {
+                    if (isPrepared) videoViewRef?.pause()
+                }
+                Lifecycle.Event.ON_RESUME -> runCatching {
+                    if (isPrepared) videoViewRef?.start()
+                }
                 else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            isPrepared = false
+            lastAppliedSpeed = null
             runCatching {
                 videoViewRef?.stopPlayback()
                 mediaPlayerRef = null
@@ -355,30 +502,83 @@ private fun CallVideoBackground(
         }
     }
 
-    AndroidView(
-        modifier = modifier,
-        factory = { context ->
-            VideoView(context).apply {
-                setVideoURI(Uri.fromFile(File(videoPath)))
-                setOnPreparedListener { mp ->
-                    mediaPlayerRef = mp
-                    mp.isLooping = true
-                    val volume = if (audioEnabled) 1f else 0f
-                    mp.setVolume(volume, volume)
-                    mp.setVideoScalingMode(MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING)
-                    start()
-                    onPrepared()
+    key(videoPath) {
+        AndroidView(
+            modifier = modifier,
+            factory = { context ->
+                VideoView(context).apply {
+                    setVideoURI(Uri.fromFile(File(videoPath)))
+                    setOnPreparedListener { mp ->
+                        mediaPlayerRef = mp
+                        isPrepared = true
+                        durationMs = mp.duration.coerceAtLeast(0)
+                        mp.isLooping = true
+                        val speed = framing.playbackSpeed.coerceIn(0.5f, 1.5f)
+                        applyVideoParams(
+                            mp = mp,
+                            audioEnabled = audioEnabled,
+                            framing = framing,
+                            updateSpeed = true,
+                            preservePauseState = false
+                        )
+                        lastAppliedSpeed = speed
+                        if (startPct > 0 && durationMs > 0) {
+                            runCatching { mp.seekTo((durationMs * startPct) / 100) }
+                        }
+                        start()
+                        onPrepared()
+                    }
+                    setOnErrorListener { _, _, _ ->
+                        isPrepared = false
+                        mediaPlayerRef = null
+                        true
+                    }
+                    videoViewRef = this
                 }
-                setOnErrorListener { _, _, _ -> true }
-                videoViewRef = this
+            },
+            update = { view ->
+                videoViewRef = view
+                val mp = mediaPlayerRef
+                if (isPrepared && mp != null) {
+                    val targetSpeed = framing.playbackSpeed.coerceIn(0.5f, 1.5f)
+                    val speedChanged = lastAppliedSpeed != targetSpeed
+                    applyVideoParams(
+                        mp = mp,
+                        audioEnabled = audioEnabled,
+                        framing = framing,
+                        updateSpeed = speedChanged,
+                        preservePauseState = true
+                    )
+                    if (speedChanged) {
+                        lastAppliedSpeed = targetSpeed
+                    }
+                }
             }
-        },
-        update = { view ->
-            videoViewRef = view
-            runCatching {
-                val vol = if (audioEnabled) 1f else 0f
-                mediaPlayerRef?.setVolume(vol, vol)
+        )
+    }
+}
+
+private fun applyVideoParams(
+    mp: MediaPlayer,
+    audioEnabled: Boolean,
+    framing: MediaFramingConfig,
+    updateSpeed: Boolean,
+    preservePauseState: Boolean
+) {
+    runCatching {
+        val vol = computeVideoVolume(audioEnabled, framing.videoAudioMode)
+        mp.setVolume(vol, vol)
+        val scaling = when (framing.scaleMode) {
+            MediaScaleMode.FIT -> MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT
+            else -> MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
+        }
+        mp.setVideoScalingMode(scaling)
+        if (updateSpeed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val wasPlaying = mp.isPlaying
+            if (!preservePauseState || wasPlaying) {
+                val speed = framing.playbackSpeed.coerceIn(0.5f, 1.5f)
+                mp.playbackParams = mp.playbackParams.setSpeed(speed)
             }
         }
-    )
+    }
 }

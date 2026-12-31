@@ -103,7 +103,20 @@ data class ContactCallThemeEntity(
     val dimPercent: Int,
     val blurDp: Int,
     val gradientPresetIndex: Int = 0,
-    val vignettePercent: Int = 25
+    val vignettePercent: Int = 25,
+    val scaleMode: String = "FILL",
+    val zoomPercent: Int = 100,
+    val panX: Int = 0,
+    val panY: Int = 0,
+    val rotationDeg: Int = 0,
+    val mirror: Boolean = false,
+    val brightnessPercent: Int = 0,
+    val contrastPercent: Int = 100,
+    val saturationPercent: Int = 100,
+    val playbackSpeed: Float = 1.0f,
+    val videoAudioMode: String = "MUTE",
+    val loopStartPercent: Int = 0,
+    val loopEndPercent: Int = 100
 )
 
 @Entity(tableName = "theme_presets")

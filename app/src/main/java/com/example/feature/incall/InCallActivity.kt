@@ -1,10 +1,7 @@
 package com.example.feature.incall
 
-import android.Manifest
-import android.annotation.SuppressLint
 import android.content.Context
-import android.content.pm.PackageManager
-import android.media.AudioManager
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
@@ -19,10 +16,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.withFrameNanos
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.OneDialApp
 import com.example.core.domain.DialerCustomizationState
@@ -33,23 +28,26 @@ import com.example.core.telecom.SmartCallSensors
 import com.example.core.ui.OneDialMotion
 import com.example.ui.theme.OneDialTheme
 import com.example.ui.theme.ThemeMode
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class InCallActivity : ComponentActivity() {
 
     private var proximityWakeLock: PowerManager.WakeLock? = null
-    private lateinit var smartSensors: SmartCallSensors
+    private var smartSensors: SmartCallSensors? = null
     private var previousState: Int = Call.STATE_NEW
-    private var lastConnectedCaller: Pair<String, String>? = null
-    private var postCallEmittedForCurrentCall: Boolean = false
-    private var didMuteRingStream: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        // Zero-frame guard: never render a stale or phantom call screen after a missed/ended call.
+        if (!CallStateHolder.hasLiveCall()) {
+            finishInstantly()
+            return
+        }
+
         // Wake locked screen instantly before Compose draws Frame 1.
         enableLockScreenWake()
         enableEdgeToEdge()
-        super.onCreate(savedInstanceState)
         OneDialMotion.requestHighestRefreshRate(window)
 
         val powerManager = getSystemService(PowerManager::class.java)
@@ -72,16 +70,23 @@ class InCallActivity : ComponentActivity() {
             val rejectTemplates by app.container.customizationRepository.rejectTemplatesFlow.collectAsStateWithLifecycle(
                 initialValue = emptyList()
             )
-            val contactTheme by remember(callState.number) {
-                app.container.customizationRepository.observeContactTheme(callState.number)
-            }.collectAsStateWithLifecycle(initialValue = null)
-            val notes by remember(callState.number) {
-                app.container.powerToolsRepository.observeNotesForNumber(callState.number)
-            }.collectAsStateWithLifecycle(initialValue = emptyList())
+            val contactTheme by app.container.customizationRepository
+                .observeContactTheme(callState.number)
+                .collectAsStateWithLifecycle(initialValue = null)
+            val notes by app.container.powerToolsRepository
+                .observeNotesForNumber(callState.number)
+                .collectAsStateWithLifecycle(initialValue = emptyList())
             val scope = rememberCoroutineScope()
 
-            // Signal ART/launcher once the first incoming-call frame has painted.
+            // Immediately dismiss on finish signal from InCallService / SimulatedCallController.
             LaunchedEffect(Unit) {
+                launch {
+                    CallStateHolder.finishInCallEvents.collect {
+                        if (!CallStateHolder.hasLiveCall()) {
+                            finishInstantly()
+                        }
+                    }
+                }
                 withFrameNanos { }
                 runCatching { reportFullyDrawn() }
                 app.container.customizationRepository.ensureDefaultRejectTemplates()
@@ -89,66 +94,51 @@ class InCallActivity : ComponentActivity() {
 
             LaunchedEffect(callState.hasCall, callState.audioRoute, callState.state, customization.flipToSilenceEnabled, customization.autoSpeakerFlatEnabled) {
                 updateProximityLock(
-                    active = !isSimulated && callState.hasCall && callState.audioRoute == AudioRouteOption.EARPIECE
+                    active = !isSimulated &&
+                        customization.proximityScreenOffEnabled &&
+                        callState.hasCall &&
+                        callState.audioRoute == AudioRouteOption.EARPIECE
                 )
 
-                if (callState.hasCall && callState.state != Call.STATE_DISCONNECTED) {
-                    if (callState.state == Call.STATE_RINGING) {
-                        postCallEmittedForCurrentCall = false
-                        lastConnectedCaller = null
-                    } else if ((callState.state == Call.STATE_ACTIVE || callState.state == Call.STATE_HOLDING) &&
-                        callState.number.isNotBlank()
-                    ) {
-                        lastConnectedCaller = callState.number to callState.displayName
-                    }
-                }
-
-                if (callState.state != Call.STATE_RINGING) {
-                    restoreRingStreamIfNeeded()
-                }
-
-                val wasConnected = previousState == Call.STATE_ACTIVE || previousState == Call.STATE_HOLDING
-
                 // Connect / End haptic pulse
-                if (customization.vibrateOnCallConnectEnd) {
-                    if (!wasConnected && callState.state == Call.STATE_ACTIVE) {
-                        pulseVibrate(60L)
-                    } else if (wasConnected && callState.state == Call.STATE_DISCONNECTED) {
-                        pulseVibrate(110L)
-                    }
-                }
-                if (wasConnected && callState.state == Call.STATE_DISCONNECTED &&
-                    !isSimulated && customization.postCallQuickSheetEnabled && !postCallEmittedForCurrentCall
+                if (previousState != Call.STATE_ACTIVE && callState.state == Call.STATE_ACTIVE &&
+                    (customization.vibrateOnCallConnectEnd || customization.vibrateOnConnect)
                 ) {
-                    val caller = lastConnectedCaller ?: (callState.number to callState.displayName).takeIf { it.first.isNotBlank() }
-                    if (caller != null) {
-                        postCallEmittedForCurrentCall = true
-                        SimulatedCallController.emitPostCall(caller.first, caller.second)
-                    }
-                    lastConnectedCaller = null
+                    pulseVibrate(60L)
+                } else if (previousState == Call.STATE_ACTIVE && callState.state == Call.STATE_DISCONNECTED &&
+                    (customization.vibrateOnCallConnectEnd || customization.vibrateOnDisconnect)
+                ) {
+                    pulseVibrate(110L)
+                }
+                if (previousState == Call.STATE_ACTIVE && callState.state == Call.STATE_DISCONNECTED &&
+                    !isSimulated && customization.postCallQuickSheetEnabled
+                ) {
+                    SimulatedCallController.emitPostCall(callState.number, callState.displayName)
                 }
                 previousState = callState.state
 
                 if (callState.hasCall) {
-                    smartSensors.start(
+                    smartSensors?.start(
                         enableFlipToSilence = customization.flipToSilenceEnabled,
                         enableAutoSpeakerFlat = customization.autoSpeakerFlatEnabled,
                         isRinging = callState.state == Call.STATE_RINGING,
-                        onFlipSilence = { silenceIncomingRing() },
+                        onFlipSilence = {
+                            runCatching {
+                                val tm = getSystemService(TelecomManager::class.java)
+                                tm?.silenceRinger()
+                            }
+                        },
                         onFlatSpeaker = {
                             if (isSimulated) SimulatedCallController.setSimulatedAudioRoute(AudioRouteOption.SPEAKER)
                             else CallStateHolder.serviceBridge?.updateAudioRoute(AudioRouteOption.SPEAKER)
                         }
                     )
                 } else {
-                    smartSensors.stop()
+                    smartSensors?.stop()
                 }
 
-                if (!callState.hasCall && callState.state == Call.STATE_DISCONNECTED) {
-                    delay(750)
-                    if (!CallStateHolder.callState.value.hasCall) {
-                        finish()
-                    }
+                if (!CallStateHolder.isLiveCallState(callState.state) || !callState.hasCall) {
+                    finishInstantly()
                 }
             }
 
@@ -175,19 +165,17 @@ class InCallActivity : ComponentActivity() {
                         if (isSimulated) {
                             SimulatedCallController.endSimulated()
                         } else {
-                            val wasActiveOrHeld = callState.state == Call.STATE_ACTIVE || callState.state == Call.STATE_HOLDING
                             val num = callState.number
                             val name = callState.displayName
                             CallStateHolder.serviceBridge?.rejectOrDisconnect()
-                            if (wasActiveOrHeld && customization.postCallQuickSheetEnabled && !postCallEmittedForCurrentCall && num.isNotBlank()) {
-                                postCallEmittedForCurrentCall = true
+                            if (customization.postCallQuickSheetEnabled) {
                                 SimulatedCallController.emitPostCall(num, name)
                             }
                         }
                     },
                     onRejectWithSms = { template ->
                         app.container.dialerController.sendSms(callState.number, template)
-                        if (isSimulated) SimulatedCallController.endSimulated(suppressPostCall = true)
+                        if (isSimulated) SimulatedCallController.endSimulated()
                         else CallStateHolder.serviceBridge?.rejectOrDisconnect()
                     },
                     onToggleMute = {
@@ -211,6 +199,33 @@ class InCallActivity : ComponentActivity() {
                     }
                 )
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!CallStateHolder.hasLiveCall()) {
+            finishInstantly()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (!CallStateHolder.hasLiveCall()) {
+            finishInstantly()
+        }
+    }
+
+    private fun finishInstantly() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+        } else {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        }
+        if (!isFinishing && !isDestroyed) {
+            finishAndRemoveTask()
         }
     }
 
@@ -256,43 +271,9 @@ class InCallActivity : ComponentActivity() {
         }
     }
 
-    @SuppressLint("MissingPermission")
-    @Suppress("DEPRECATION")
-    private fun silenceIncomingRing() {
-        val silencedByTelecom = runCatching {
-            val tm = getSystemService(TelecomManager::class.java)
-            if (tm != null && (ContextCompat.checkSelfPermission(this, Manifest.permission.MODIFY_PHONE_STATE) == PackageManager.PERMISSION_GRANTED ||
-                    tm.defaultDialerPackage == packageName)
-            ) {
-                tm.silenceRinger()
-                true
-            } else {
-                false
-            }
-        }.getOrDefault(false)
-        if (!silencedByTelecom && !didMuteRingStream) {
-            runCatching {
-                val am = getSystemService(AudioManager::class.java) ?: return
-                if (!am.isStreamMute(AudioManager.STREAM_RING)) {
-                    am.adjustStreamVolume(AudioManager.STREAM_RING, AudioManager.ADJUST_MUTE, 0)
-                    didMuteRingStream = true
-                }
-            }
-        }
-    }
-
-    private fun restoreRingStreamIfNeeded() {
-        if (!didMuteRingStream) return
-        didMuteRingStream = false
-        runCatching {
-            getSystemService(AudioManager::class.java)
-                ?.adjustStreamVolume(AudioManager.STREAM_RING, AudioManager.ADJUST_UNMUTE, 0)
-        }
-    }
-
     override fun onDestroy() {
-        smartSensors.stop()
-        restoreRingStreamIfNeeded()
+        smartSensors?.stop()
+        smartSensors = null
         runCatching {
             if (proximityWakeLock?.isHeld == true) {
                 proximityWakeLock?.release()

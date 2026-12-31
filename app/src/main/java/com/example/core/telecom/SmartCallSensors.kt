@@ -114,7 +114,7 @@ object SimulatedCallController {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 putExtra(EXTRA_SIMULATED, true)
             }
-            appContext.startActivity(intent)
+            runCatching { appContext.startActivity(intent) }
         }
         pendingRunnable = runnable
         if (delaySeconds <= 0) {
@@ -122,6 +122,11 @@ object SimulatedCallController {
         } else {
             handler.postDelayed(runnable, delaySeconds * 1000L)
         }
+    }
+
+    fun clearActiveAndPending() {
+        cancelScheduled()
+        _isSimulatedCall.value = false
     }
 
     fun answerSimulated() {
@@ -155,13 +160,13 @@ object SimulatedCallController {
         CallStateHolder.updateState(current.copy(audioRoute = route))
     }
 
-    fun endSimulated(suppressPostCall: Boolean = false) {
+    fun endSimulated() {
         val current = CallStateHolder.callState.value
         val number = current.number
         val name = current.displayName
         _isSimulatedCall.value = false
-        CallStateHolder.updateState(current.copy(hasCall = false, state = Call.STATE_DISCONNECTED))
-        if (!suppressPostCall && number.isNotBlank()) {
+        CallStateHolder.clearAndFinish()
+        if (number.isNotBlank()) {
             _postCallNumber.value = number to name.ifBlank { number }
         }
     }

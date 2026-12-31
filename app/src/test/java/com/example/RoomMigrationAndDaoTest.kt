@@ -201,4 +201,58 @@ class RoomMigrationAndDaoTest {
         helper.close()
         SQLiteDatabase.deleteDatabase(dbFile)
     }
+
+    @Test
+    fun migration4To5_addsFramingColumnsToContactCallThemes() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbFile = context.getDatabasePath("migration_test_4_5.db")
+        dbFile.delete()
+
+        val callback = object : SupportSQLiteOpenHelper.Callback(4) {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `contact_call_themes` (
+                        `normalizedNumber` TEXT NOT NULL,
+                        `backgroundType` TEXT NOT NULL,
+                        `mediaPath` TEXT,
+                        `mediaIsVideo` INTEGER NOT NULL,
+                        `accentHex` TEXT,
+                        `dimPercent` INTEGER NOT NULL,
+                        `blurDp` INTEGER NOT NULL,
+                        `gradientPresetIndex` INTEGER NOT NULL DEFAULT 0,
+                        `vignettePercent` INTEGER NOT NULL DEFAULT 25,
+                        PRIMARY KEY(`normalizedNumber`)
+                    )
+                    """.trimIndent()
+                )
+            }
+
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        }
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbFile.name)
+                .callback(callback)
+                .build()
+        )
+        val sqlite = helper.writableDatabase
+        OneDialDatabase.MIGRATION_4_5.migrate(sqlite)
+
+        val cols = mutableSetOf<String>()
+        sqlite.query("PRAGMA table_info(`contact_call_themes`)").use { cursor ->
+            while (cursor.moveToNext()) {
+                cols.add(cursor.getString(1))
+            }
+        }
+        val expected = listOf(
+            "scaleMode", "zoomPercent", "panX", "panY", "rotationDeg", "mirror",
+            "brightnessPercent", "contrastPercent", "saturationPercent",
+            "playbackSpeed", "videoAudioMode", "loopStartPercent", "loopEndPercent"
+        )
+        expected.forEach { col -> assertTrue("Missing column $col", cols.contains(col)) }
+        helper.close()
+        SQLiteDatabase.deleteDatabase(dbFile)
+    }
 }
+

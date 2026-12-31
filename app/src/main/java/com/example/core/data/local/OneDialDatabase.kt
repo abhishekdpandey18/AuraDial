@@ -20,7 +20,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ContactSimMemoryEntity::class,
         BlockedCallAuditEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class OneDialDatabase : RoomDatabase() {
@@ -118,13 +118,31 @@ abstract class OneDialDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `contact_call_themes` ADD COLUMN `scaleMode` TEXT NOT NULL DEFAULT 'FILL'")
+                db.execSQL("ALTER TABLE `contact_call_themes` ADD COLUMN `zoomPercent` INTEGER NOT NULL DEFAULT 100")
+                db.execSQL("ALTER TABLE `contact_call_themes` ADD COLUMN `panX` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `contact_call_themes` ADD COLUMN `panY` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `contact_call_themes` ADD COLUMN `rotationDeg` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `contact_call_themes` ADD COLUMN `mirror` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `contact_call_themes` ADD COLUMN `brightnessPercent` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `contact_call_themes` ADD COLUMN `contrastPercent` INTEGER NOT NULL DEFAULT 100")
+                db.execSQL("ALTER TABLE `contact_call_themes` ADD COLUMN `saturationPercent` INTEGER NOT NULL DEFAULT 100")
+                db.execSQL("ALTER TABLE `contact_call_themes` ADD COLUMN `playbackSpeed` REAL NOT NULL DEFAULT 1.0")
+                db.execSQL("ALTER TABLE `contact_call_themes` ADD COLUMN `videoAudioMode` TEXT NOT NULL DEFAULT 'MUTE'")
+                db.execSQL("ALTER TABLE `contact_call_themes` ADD COLUMN `loopStartPercent` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `contact_call_themes` ADD COLUMN `loopEndPercent` INTEGER NOT NULL DEFAULT 100")
+            }
+        }
+
         fun create(context: Context): OneDialDatabase {
             return Room.databaseBuilder(
                 context.applicationContext,
                 OneDialDatabase::class.java,
                 DATABASE_NAME
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
         }
     }

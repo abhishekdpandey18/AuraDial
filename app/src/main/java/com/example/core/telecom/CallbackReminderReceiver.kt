@@ -1,5 +1,6 @@
 package com.example.core.telecom
 
+import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,8 +8,10 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
 
@@ -17,14 +20,30 @@ object CallbackReminderScheduler {
     const val EXTRA_NAME = "extra_reminder_name"
     const val EXTRA_NUMBER = "extra_reminder_number"
 
+    fun computeRequestCode(number: String, delayMinutes: Int): Int {
+        val safeDelay = delayMinutes.coerceAtLeast(1)
+        val combined = "$number#$safeDelay".hashCode()
+        return combined and 0x7FFFFFFF
+    }
+
+    fun hasNotificationPermission(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+        return ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
     fun schedule(context: Context, displayName: String, number: String, delayMinutes: Int): Boolean {
+        if (number.isBlank()) return false
+        val safeDelay = delayMinutes.coerceAtLeast(1)
         val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return false
-        val triggerAtMillis = System.currentTimeMillis() + delayMinutes * 60_000L
+        val triggerAtMillis = System.currentTimeMillis() + safeDelay * 60_000L
         val intent = Intent(context, CallbackReminderReceiver::class.java).apply {
             putExtra(EXTRA_NAME, displayName)
             putExtra(EXTRA_NUMBER, number)
         }
-        val reqCode = (number.hashCode() and 0x7FFFF) + delayMinutes
+        val reqCode = computeRequestCode(number, safeDelay)
         val pendingIntent = PendingIntent.getBroadcast(
             context,
             reqCode,
@@ -50,6 +69,7 @@ object CallbackReminderScheduler {
     }
 
     fun showNotification(context: Context, displayName: String, number: String) {
+        if (!hasNotificationPermission(context)) return
         ensureChannel(context)
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         val tapIntent = Intent(context, MainActivity::class.java).apply {
@@ -57,9 +77,10 @@ object CallbackReminderScheduler {
             data = android.net.Uri.fromParts("tel", number, null)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
+        val notifId = number.hashCode() and 0x7FFFFFFF
         val pendingIntent = PendingIntent.getActivity(
             context,
-            number.hashCode() and 0x7FFFF,
+            notifId,
             tapIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -71,7 +92,9 @@ object CallbackReminderScheduler {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pendingIntent)
             .build()
-        manager.notify(number.hashCode() and 0x7FFFF, notification)
+        runCatching {
+            manager.notify(notifId, notification)
+        }
     }
 }
 

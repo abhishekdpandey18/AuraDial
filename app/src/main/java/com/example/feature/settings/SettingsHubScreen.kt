@@ -1,6 +1,8 @@
 package com.example.feature.settings
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,21 +16,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.example.core.ui.OneDialIcons
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,37 +34,39 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.core.common.AppContainer
-import com.example.core.domain.BottomBarStyle
-import com.example.core.domain.CallBackgroundType
-import com.example.core.domain.ContactSortOrder
 import com.example.core.domain.CustomizationLayer
-import com.example.core.domain.DefaultSimPreference
-import com.example.core.domain.DialerCustomizationState
-import com.example.core.domain.RowDensity
-import com.example.ui.theme.ThemeMode
+import com.example.core.ui.OneDialIcons
+import com.example.ui.theme.OneDialThemeTokens
 
-private data class LayerTile(
-    val layer: CustomizationLayer,
+private data class SettingsRowItem(
+    val id: String,
     val titleRes: Int,
-    val iconRes: Int,
-    val tint: Color,
-    val badge: String
+    val subtitleRes: Int,
+    @DrawableRes val iconRes: Int,
+    val badgeColor: Color,
+    val keywords: String,
+    val testTag: String,
+    val onClick: () -> Unit
+)
+
+private data class SettingsSection(
+    val titleRes: Int,
+    val items: List<SettingsRowItem>
 )
 
 /**
- * Zero-Clutter 2-column compact icon-led Settings Hub for AuraDial's 10 Customization Layers.
+ * Grouped vertical Settings hub inspired by clean modern dark Android settings:
+ * pill search bar, uppercase tinted section headers, unified rounded cards,
+ * vibrant rounded-square icon badges, concise subtitles, and right chevrons.
  */
 @Composable
 fun SettingsHubScreen(
@@ -77,224 +76,358 @@ fun SettingsHubScreen(
     onOpenLayer: (CustomizationLayer) -> Unit,
     onOpenCallerStudio: () -> Unit,
     onOpenSpeedDial: () -> Unit,
-    onOpenDiagnostics: () -> Unit
+    onOpenDiagnostics: () -> Unit,
+    onOpenInsights: () -> Unit = {},
+    onOpenBlocklist: () -> Unit = {}
 ) {
-    val state by container.customizationRepository.stateFlow.collectAsStateWithLifecycle(
-        initialValue = DialerCustomizationState()
-    )
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var isDefaultDialer by remember { mutableStateOf(container.dialerController.isDefaultDialer()) }
+    val extended = OneDialThemeTokens.colors
+    val isDefaultDialer = remember { container.dialerController.isDefaultDialer() }
     var searchQuery by remember { mutableStateOf("") }
     var bannerDismissed by remember { mutableStateOf(false) }
 
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                isDefaultDialer = container.dialerController.isDefaultDialer()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    val tiles = listOf(
-        LayerTile(
-            CustomizationLayer.THEME,
-            R.string.layer_theme,
-            OneDialIcons.Palette,
-            Color(0xFF7C3AED),
-            when (state.themeMode) {
-                ThemeMode.SYSTEM -> "System"
-                ThemeMode.LIGHT -> "Light"
-                ThemeMode.DARK -> "Dark"
-                ThemeMode.AMOLED_BLACK -> "AMOLED"
-            }
-        ),
-        LayerTile(
-            CustomizationLayer.CALLER_STUDIO,
-            R.string.layer_caller,
-            OneDialIcons.AutoAwesome,
-            Color(0xFF1C7DF7),
-            when (state.callBackgroundType) {
-                CallBackgroundType.GRADIENT -> "Grad"
-                CallBackgroundType.IMAGE -> "Photo"
-                CallBackgroundType.VIDEO -> "Video"
-                CallBackgroundType.DEFAULT -> "Dark"
-            }
-        ),
-        LayerTile(
-            CustomizationLayer.KEYPAD,
-            R.string.layer_keypad,
-            OneDialIcons.Dialpad,
-            Color(0xFF00B755),
-            "${state.keypadDigitSizeSp}sp"
-        ),
-        LayerTile(
-            CustomizationLayer.RECENTS,
-            R.string.layer_recents,
-            OneDialIcons.History,
-            Color(0xFF0891B2),
-            when (state.recentsDensity) {
-                RowDensity.COMPACT -> "Compact"
-                RowDensity.DEFAULT -> "Default"
-                RowDensity.COMFORTABLE -> "Comfy"
-            }
-        ),
-        LayerTile(
-            CustomizationLayer.SWIPE,
-            R.string.layer_swipe,
-            OneDialIcons.Swipe,
-            Color(0xFFEA580C),
-            "${state.swipeTriggerPercent}%"
-        ),
-        LayerTile(
-            CustomizationLayer.NAVIGATION,
-            R.string.layer_navigation,
-            OneDialIcons.ViewCarousel,
-            Color(0xFF4F46E5),
-            when (state.bottomBarStyle) {
-                BottomBarStyle.DOCKED -> "Docked"
-                BottomBarStyle.FLOATING_PILL -> "Pill"
-                BottomBarStyle.MINIMAL_ICONS -> "Icons"
-            }
-        ),
-        LayerTile(
-            CustomizationLayer.CONTACTS,
-            R.string.layer_contacts,
-            OneDialIcons.Contacts,
-            Color(0xFF059669),
-            when (state.contactSortOrder) {
-                ContactSortOrder.FIRST_NAME -> "First"
-                ContactSortOrder.LAST_NAME -> "Last"
-            }
-        ),
-        LayerTile(
-            CustomizationLayer.SIM_BEHAVIOR,
-            R.string.layer_sim,
-            OneDialIcons.SimCard,
-            Color(0xFF2563EB),
-            when (state.defaultSimPreference) {
-                DefaultSimPreference.ASK_EVERY_TIME -> "Ask"
-                DefaultSimPreference.SIM_1 -> "SIM 1"
-                DefaultSimPreference.SIM_2 -> "SIM 2"
-            }
-        ),
-        LayerTile(
-            CustomizationLayer.PROTECTION,
-            R.string.layer_protection,
-            OneDialIcons.Shield,
-            Color(0xFFE53935),
-            if (state.blockUnknownNumbers || state.contactsOnlyMode || state.quietHoursEnabled) "ON" else "OFF"
-        ),
-        LayerTile(
-            CustomizationLayer.PRESETS,
-            R.string.layer_presets,
-            OneDialIcons.Tune,
-            Color(0xFFDB2777),
-            "5+"
+    val sections = remember(
+        onOpenLayer,
+        onOpenCallerStudio,
+        onOpenSpeedDial,
+        onOpenDiagnostics,
+        onOpenInsights,
+        onOpenBlocklist
+    ) {
+        listOf(
+            SettingsSection(
+                titleRes = R.string.settings_sec_display,
+                items = listOf(
+                    SettingsRowItem(
+                        id = "theme",
+                        titleRes = R.string.settings_appearance_title,
+                        subtitleRes = R.string.settings_appearance_sub,
+                        iconRes = OneDialIcons.Palette,
+                        badgeColor = Color(0xFF2D8CFF),
+                        keywords = "theme dark light amoled dynamic color accent font border radius ripple contrast",
+                        testTag = "settings_layer_theme",
+                        onClick = { onOpenLayer(CustomizationLayer.THEME) }
+                    ),
+                    SettingsRowItem(
+                        id = "caller_studio",
+                        titleRes = R.string.layer_caller,
+                        subtitleRes = R.string.settings_studio_sub,
+                        iconRes = OneDialIcons.AutoAwesome,
+                        badgeColor = Color(0xFF8B5CF6),
+                        keywords = "caller studio video photo gradient zoom pan rotate mirror brightness contrast loop ring",
+                        testTag = "settings_layer_caller_studio",
+                        onClick = onOpenCallerStudio
+                    ),
+                    SettingsRowItem(
+                        id = "navigation",
+                        titleRes = R.string.layer_navigation,
+                        subtitleRes = R.string.settings_nav_sub,
+                        iconRes = OneDialIcons.ViewCarousel,
+                        badgeColor = Color(0xFF0EA5E9),
+                        keywords = "navigation header tab bar pill margin startup labels transition indicator stats",
+                        testTag = "settings_layer_navigation",
+                        onClick = { onOpenLayer(CustomizationLayer.NAVIGATION) }
+                    )
+                )
+            ),
+            SettingsSection(
+                titleRes = R.string.settings_sec_dialer,
+                items = listOf(
+                    SettingsRowItem(
+                        id = "keypad",
+                        titleRes = R.string.layer_keypad,
+                        subtitleRes = R.string.settings_keypad_sub,
+                        iconRes = OneDialIcons.Dialpad,
+                        badgeColor = Color(0xFF10B981),
+                        keywords = "keypad dialpad digits t9 dtmf haptics paste shift spacing sublabel height shape",
+                        testTag = "settings_layer_keypad",
+                        onClick = { onOpenLayer(CustomizationLayer.KEYPAD) }
+                    ),
+                    SettingsRowItem(
+                        id = "recents",
+                        titleRes = R.string.layer_recents,
+                        subtitleRes = R.string.settings_recents_sub,
+                        iconRes = OneDialIcons.History,
+                        badgeColor = Color(0xFF14B8A6),
+                        keywords = "recents history density avatar time format grouping missed badge date dividers note",
+                        testTag = "settings_layer_recents",
+                        onClick = { onOpenLayer(CustomizationLayer.RECENTS) }
+                    ),
+                    SettingsRowItem(
+                        id = "contacts",
+                        titleRes = R.string.layer_contacts,
+                        subtitleRes = R.string.settings_contacts_sub,
+                        iconRes = OneDialIcons.Contacts,
+                        badgeColor = Color(0xFF06B6D4),
+                        keywords = "contacts sort favorites scroller bubble ice badge work count search highlight",
+                        testTag = "settings_layer_contacts",
+                        onClick = { onOpenLayer(CustomizationLayer.CONTACTS) }
+                    )
+                )
+            ),
+            SettingsSection(
+                titleRes = R.string.settings_sec_controls,
+                items = listOf(
+                    SettingsRowItem(
+                        id = "swipe",
+                        titleRes = R.string.layer_swipe,
+                        subtitleRes = R.string.settings_swipe_sub,
+                        iconRes = OneDialIcons.Swipe,
+                        badgeColor = Color(0xFFEC4899),
+                        keywords = "swipe gesture right left deep flick haptic confirm color label scroll top",
+                        testTag = "settings_layer_swipe",
+                        onClick = { onOpenLayer(CustomizationLayer.SWIPE) }
+                    ),
+                    SettingsRowItem(
+                        id = "sim",
+                        titleRes = R.string.layer_sim,
+                        subtitleRes = R.string.settings_sim_sub,
+                        iconRes = OneDialIcons.SimCard,
+                        badgeColor = Color(0xFFF59E0B),
+                        keywords = "sim dual call memory post call sheet flip silence speaker vibrate proximity banner",
+                        testTag = "settings_layer_sim_behavior",
+                        onClick = { onOpenLayer(CustomizationLayer.SIM_BEHAVIOR) }
+                    ),
+                    SettingsRowItem(
+                        id = "protection",
+                        titleRes = R.string.settings_protection_title,
+                        subtitleRes = R.string.settings_protection_sub,
+                        iconRes = OneDialIcons.Shield,
+                        badgeColor = Color(0xFFEF4444),
+                        keywords = "protection block unknown quiet hours missed notification stealth privacy alert vibration",
+                        testTag = "settings_layer_protection",
+                        onClick = { onOpenLayer(CustomizationLayer.PROTECTION) }
+                    )
+                )
+            ),
+            SettingsSection(
+                titleRes = R.string.settings_sec_tools,
+                items = listOf(
+                    SettingsRowItem(
+                        id = "presets",
+                        titleRes = R.string.layer_presets,
+                        subtitleRes = R.string.settings_presets_sub,
+                        iconRes = OneDialIcons.Tune,
+                        badgeColor = Color(0xFF6366F1),
+                        keywords = "presets backup export import json reset motion animation speed video fallback frame",
+                        testTag = "settings_layer_presets",
+                        onClick = { onOpenLayer(CustomizationLayer.PRESETS) }
+                    ),
+                    SettingsRowItem(
+                        id = "speed_dial",
+                        titleRes = R.string.speed_dial_title,
+                        subtitleRes = R.string.settings_speed_dial_sub,
+                        iconRes = OneDialIcons.Speed,
+                        badgeColor = Color(0xFFA855F7),
+                        keywords = "speed dial slots long press quick assign",
+                        testTag = "settings_tool_speed_dial",
+                        onClick = onOpenSpeedDial
+                    ),
+                    SettingsRowItem(
+                        id = "insights",
+                        titleRes = R.string.settings_insights_title,
+                        subtitleRes = R.string.settings_insights_sub,
+                        iconRes = OneDialIcons.Analytics,
+                        badgeColor = Color(0xFF3B82F6),
+                        keywords = "insights stats analytics talk time missed trend peak hours",
+                        testTag = "settings_tool_insights",
+                        onClick = onOpenInsights
+                    ),
+                    SettingsRowItem(
+                        id = "blocklist",
+                        titleRes = R.string.blocklist_title,
+                        subtitleRes = R.string.settings_blocklist_sub,
+                        iconRes = OneDialIcons.Block,
+                        badgeColor = Color(0xFFF97316),
+                        keywords = "blocklist spam rules prefix audit log screening",
+                        testTag = "settings_tool_blocklist",
+                        onClick = onOpenBlocklist
+                    ),
+                    SettingsRowItem(
+                        id = "diagnostics",
+                        titleRes = R.string.diag_title,
+                        subtitleRes = R.string.settings_diag_sub,
+                        iconRes = OneDialIcons.BugReport,
+                        badgeColor = Color(0xFF64748B),
+                        keywords = "diagnostics version memory database permissions slow frame fps",
+                        testTag = "settings_tool_diagnostics",
+                        onClick = onOpenDiagnostics
+                    )
+                )
+            )
         )
-    )
+    }
 
-    val q = searchQuery.trim().lowercase()
-    val filteredTiles = if (q.isEmpty()) tiles else {
-        tiles.filter { tile ->
-            stringResource(tile.titleRes).lowercase().contains(q) ||
-                tile.layer.name.lowercase().contains(q) ||
-                tile.badge.lowercase().contains(q)
+    val query = searchQuery.trim().lowercase()
+    val filteredSections = if (query.isEmpty()) {
+        sections
+    } else {
+        sections.mapNotNull { section ->
+            val matched = section.items.filter { item ->
+                stringResource(item.titleRes).lowercase().contains(query) ||
+                    stringResource(item.subtitleRes).lowercase().contains(query) ||
+                    item.keywords.contains(query)
+            }
+            if (matched.isEmpty()) null else section.copy(items = matched)
         }
     }
+
+    val headerTint = if (extended.isDark) Color(0xFF6BA6FF) else MaterialTheme.colorScheme.primary
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
+        // Clean bold header matching reference layout
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 8.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
-                Icon(OneDialIcons.vector(OneDialIcons.ArrowBack), contentDescription = stringResource(R.string.action_back))
+                Icon(
+                    imageVector = OneDialIcons.vector(OneDialIcons.ArrowBack),
+                    contentDescription = stringResource(R.string.action_back),
+                    tint = MaterialTheme.colorScheme.onBackground
+                )
             }
+            Spacer(modifier = Modifier.width(4.dp))
             Text(
-                text = stringResource(R.string.settings_title),
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.weight(1f)
+                text = stringResource(R.string.settings_header_title),
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.3).sp
+                ),
+                color = MaterialTheme.colorScheme.onBackground
             )
-            IconButton(onClick = onOpenDiagnostics) {
-                Icon(OneDialIcons.vector(OneDialIcons.BugReport), contentDescription = stringResource(R.string.diag_title))
-            }
         }
 
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            placeholder = { Text(stringResource(R.string.settings_search_hint)) },
-            singleLine = true,
-            shape = RoundedCornerShape(24.dp),
-            leadingIcon = { Icon(OneDialIcons.vector(OneDialIcons.Search), contentDescription = null) },
-            trailingIcon = {
-                if (searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { searchQuery = "" }) {
-                        Icon(OneDialIcons.vector(OneDialIcons.Close), contentDescription = stringResource(R.string.action_clear))
-                    }
-                }
-            },
+        // Sleek full-width pill search bar
+        SettingsPillSearchBar(
+            query = searchQuery,
+            onQueryChange = { searchQuery = it },
+            onClear = { searchQuery = "" },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp)
-                .testTag("settings_search_input")
+                .padding(horizontal = 16.dp, vertical = 6.dp)
         )
 
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxSize()
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // Dismissible Default Dialer Role top strip
-            if (!bannerDismissed) {
-                item(span = { GridItemSpan(2) }) {
+            if (!isDefaultDialer && !bannerDismissed && query.isEmpty()) {
+                item(key = "default_dialer_strip") {
                     Surface(
                         color = MaterialTheme.colorScheme.surface,
                         shape = RoundedCornerShape(22.dp),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .border(
+                                width = 0.8.dp,
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                                shape = RoundedCornerShape(22.dp)
+                            )
                             .clickable(onClick = onRequestDefaultDialer)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(MaterialTheme.colorScheme.primary),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Icon(OneDialIcons.vector(OneDialIcons.PhoneInTalk), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                                Text(stringResource(R.string.settings_default_dialer), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                                Icon(
+                                    imageVector = OneDialIcons.vector(OneDialIcons.PhoneInTalk),
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Surface(
-                                    color = if (isDefaultDialer) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                                    shape = RoundedCornerShape(50.dp)
-                                ) {
-                                    Text(
-                                        text = stringResource(if (isDefaultDialer) R.string.settings_default_dialer_active else R.string.settings_default_dialer_inactive),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.settings_default_dialer),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = stringResource(R.string.settings_default_dialer_inactive),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            IconButton(onClick = { bannerDismissed = true }) {
+                                Icon(
+                                    imageVector = OneDialIcons.vector(OneDialIcons.Close),
+                                    contentDescription = stringResource(R.string.action_dismiss),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (filteredSections.isEmpty()) {
+                item(key = "empty_search") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 48.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_no_matches),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            } else {
+                filteredSections.forEach { section ->
+                    item(key = "sec_${section.titleRes}") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = stringResource(section.titleRes),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 0.8.sp
+                                ),
+                                color = headerTint,
+                                modifier = Modifier.padding(horizontal = 8.dp)
+                            )
+                            Surface(
+                                color = MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(24.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(
+                                        width = if (extended.isAmoled || extended.highContrastOutlines) 0.8.dp else 0.5.dp,
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(
+                                            alpha = if (extended.isDark) 0.25f else 0.45f
+                                        ),
+                                        shape = RoundedCornerShape(24.dp)
                                     )
-                                }
-                                if (!isDefaultDialer) {
-                                    IconButton(onClick = { bannerDismissed = true }) {
-                                        Icon(
-                                            imageVector = OneDialIcons.vector(OneDialIcons.Close),
-                                            contentDescription = stringResource(R.string.action_dismiss),
-                                            modifier = Modifier.size(16.dp)
-                                        )
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    section.items.forEachIndexed { index, item ->
+                                        SettingsGroupedRow(item = item)
+                                        if (index < section.items.lastIndex) {
+                                            HorizontalDivider(
+                                                modifier = Modifier.padding(start = 68.dp, end = 16.dp),
+                                                thickness = 0.5.dp,
+                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -303,91 +436,132 @@ fun SettingsHubScreen(
                 }
             }
 
-            // 10-Layer 2-column compact cards
-            items(filteredTiles, key = { it.layer.name }) { tile ->
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    shape = RoundedCornerShape(24.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(106.dp)
-                        .clickable {
-                            if (tile.layer == CustomizationLayer.CALLER_STUDIO) onOpenCallerStudio()
-                            else onOpenLayer(tile.layer)
-                        }
-                        .testTag("settings_layer_${tile.layer.name.lowercase()}")
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(tile.tint.copy(alpha = 0.16f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = OneDialIcons.vector(tile.iconRes),
-                                    contentDescription = null,
-                                    tint = tile.tint,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                shape = RoundedCornerShape(50.dp)
-                            ) {
-                                Text(
-                                    text = tile.badge,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-                        Text(
-                            text = stringResource(tile.titleRes),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
+            item { Spacer(modifier = Modifier.height(8.dp)) }
+        }
+    }
+}
 
-            // Bottom quick utility rows
-            item(span = { GridItemSpan(2) }) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    shape = RoundedCornerShape(22.dp),
+@Composable
+private fun SettingsPillSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = Color.Transparent,
+        shape = RoundedCornerShape(50.dp),
+        modifier = modifier
+            .height(50.dp)
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(50.dp)
+            )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 16.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = OneDialIcons.vector(OneDialIcons.Search),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                if (query.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.settings_search_hint),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                        maxLines = 1
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                        color = MaterialTheme.colorScheme.onSurface
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(onClick = onOpenSpeedDial)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(OneDialIcons.vector(OneDialIcons.Speed), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(stringResource(R.string.speed_dial_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                        Text("2–9", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                        .testTag("settings_search_input")
+                )
+            }
+            if (query.isNotEmpty()) {
+                IconButton(onClick = onClear) {
+                    Icon(
+                        imageVector = OneDialIcons.vector(OneDialIcons.Close),
+                        contentDescription = stringResource(R.string.action_clear),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SettingsGroupedRow(item: SettingsRowItem) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = item.onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .testTag(item.testTag),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(item.badgeColor),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = OneDialIcons.vector(item.iconRes),
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = stringResource(item.titleRes),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = stringResource(item.subtitleRes),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Icon(
+            imageVector = OneDialIcons.vector(OneDialIcons.ChevronRight),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+            modifier = Modifier.size(20.dp)
+        )
     }
 }

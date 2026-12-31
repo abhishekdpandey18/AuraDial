@@ -29,6 +29,7 @@ object OneDialIcons {
     @DrawableRes val CallReceived = R.drawable.ic_call_received
     @DrawableRes val Chat = R.drawable.ic_chat
     @DrawableRes val Check = R.drawable.ic_check
+    @DrawableRes val ChevronRight = R.drawable.ic_chevron_right
     @DrawableRes val Close = R.drawable.ic_close
     @DrawableRes val Contacts = R.drawable.ic_contacts
     @DrawableRes val ContentCopy = R.drawable.ic_content_copy

@@ -122,4 +122,125 @@ class CustomizationModelsTest {
         assertEquals(25, afterReset.callBackgroundVignettePercent)
         assertEquals(ThemeMode.AMOLED_BLACK, afterReset.themeMode)
     }
+
+    @Test
+    fun jsonRoundTrip_preservesAllNewCustomizationLayers() {
+        val original = DialerCustomizationState(
+            fontFamily = com.example.core.domain.AppFontFamily.MONO,
+            fontWeight = com.example.core.domain.AppFontWeight.BOLD,
+            cardBorderWidthDp = 2.0f,
+            cardBorderOpacityPercent = 40,
+            dialogCornerRadiusDp = 30,
+            sheetScrimOpacityPercent = 65,
+            highContrastOutlines = true,
+            mediaScaleMode = com.example.core.domain.MediaScaleMode.ZOOM,
+            mediaZoomPercent = 185,
+            mediaPanX = -35,
+            mediaPanY = 42,
+            mediaRotationDeg = 90,
+            mediaMirror = true,
+            mediaBrightnessPercent = 15,
+            mediaContrastPercent = 125,
+            mediaSaturationPercent = 140,
+            videoPlaybackSpeed = 1.25f,
+            videoAudioMode = com.example.core.domain.VideoAudioMode.SOFT,
+            videoLoopStartPercent = 10,
+            videoLoopEndPercent = 85,
+            callerNameSizeSp = 36,
+            callerNamePosition = com.example.core.domain.CallerNamePosition.BOTTOM,
+            pulseRingStyle = com.example.core.domain.PulseRingStyle.SUBTLE,
+            missedNotifPreset = com.example.core.domain.MissedNotificationPreset.VIP_PRIORITY_CARD,
+            missedNotifAvatarShape = com.example.core.domain.NotificationAvatarShape.SQUIRCLE,
+            missedNotifAccent = com.example.core.domain.NotificationAccentMode.APP_ACCENT,
+            missedNotifShowNumber = false,
+            missedNotifShowTime = true,
+            missedNotifShowCountBadge = true,
+            missedNotifActions = listOf(
+                com.example.core.domain.MissedNotificationAction.CALL_BACK,
+                com.example.core.domain.MissedNotificationAction.WHATSAPP,
+                com.example.core.domain.MissedNotificationAction.REMIND_15M
+            ),
+            missedNotifLockPrivacy = com.example.core.domain.NotificationLockPrivacy.NAME_ONLY,
+            missedNotifGroupMultiple = false,
+            missedNotifVibration = com.example.core.domain.NotificationVibrationPattern.DOUBLE,
+            animationSpeed = com.example.core.domain.AnimationSpeedMode.HALF,
+            lowRamVideoFallback = com.example.core.domain.LowRamVideoFallbackMode.OFF,
+            autoCleanOrphanMedia = false,
+            showDiagnosticsFrameCounter = true
+        )
+
+        val restored = DialerCustomizationState.fromJson(original.toJson())
+        assertEquals(original, restored)
+    }
+
+    @Test
+    fun framingHelpers_computeColorMatrixAndVideoVolume() {
+        val identity = com.example.feature.incall.computeFramingColorMatrixValues(
+            brightnessPercent = 0,
+            contrastPercent = 100,
+            saturationPercent = 100
+        )
+        org.junit.Assert.assertNull(identity)
+
+        val boosted = requireNotNull(
+            com.example.feature.incall.computeFramingColorMatrixValues(
+                brightnessPercent = 50,
+                contrastPercent = 120,
+                saturationPercent = 0
+            )
+        )
+        assertEquals(20, boosted.size)
+        assertTrue(boosted[4] > 0f)
+        // With saturation=0, R, G, and B output rows are identical luminance weights.
+        assertEquals(boosted[0], boosted[5], 0.001f)
+        assertEquals(boosted[5], boosted[10], 0.001f)
+
+        assertEquals(0f, com.example.feature.incall.computeVideoVolume(false, com.example.core.domain.VideoAudioMode.FULL), 0.001f)
+        assertEquals(0f, com.example.feature.incall.computeVideoVolume(true, com.example.core.domain.VideoAudioMode.MUTE), 0.001f)
+        assertEquals(0.30f, com.example.feature.incall.computeVideoVolume(true, com.example.core.domain.VideoAudioMode.SOFT), 0.001f)
+        assertEquals(1.0f, com.example.feature.incall.computeVideoVolume(true, com.example.core.domain.VideoAudioMode.FULL), 0.001f)
+    }
+
+    @Test
+    fun missedNotificationPresets_stealthHidesDetailsAndActions() {
+        val stealth = com.example.core.telecom.MissedCallNotificationManager.resolvePresetConfig(
+            com.example.core.domain.MissedNotificationPreset.STEALTH_PRIVACY
+        )
+        assertTrue(stealth.isStealth)
+        assertFalse(stealth.defaultShowNumber)
+        assertFalse(stealth.defaultShowTime)
+        assertFalse(stealth.defaultShowCountBadge)
+        assertTrue(stealth.defaultActions.isEmpty())
+
+        assertEquals(7, com.example.core.domain.MissedNotificationPreset.entries.size)
+        com.example.core.domain.MissedNotificationPreset.entries.forEach { preset ->
+            val cfg = com.example.core.telecom.MissedCallNotificationManager.resolvePresetConfig(preset)
+            assertTrue(cfg.defaultActions.size <= 3)
+        }
+    }
+
+    @Test
+    fun motionSpeed_scalesTabTweenDuration() {
+        val instant = com.example.core.ui.OneDialMotion.tabTweenFor(
+            com.example.core.domain.AnimationSpeedMode.OFF,
+            com.example.core.domain.TabTransitionStyle.SLIDE
+        )
+        assertEquals(0, instant.durationMillis)
+
+        val instantStyle = com.example.core.ui.OneDialMotion.tabTweenFor(
+            com.example.core.domain.AnimationSpeedMode.NORMAL,
+            com.example.core.domain.TabTransitionStyle.INSTANT
+        )
+        assertEquals(0, instantStyle.durationMillis)
+
+        val half = com.example.core.ui.OneDialMotion.tabTweenFor(
+            com.example.core.domain.AnimationSpeedMode.HALF,
+            com.example.core.domain.TabTransitionStyle.SLIDE
+        )
+        val normal = com.example.core.ui.OneDialMotion.tabTweenFor(
+            com.example.core.domain.AnimationSpeedMode.NORMAL,
+            com.example.core.domain.TabTransitionStyle.SLIDE
+        )
+        assertTrue(half.durationMillis < normal.durationMillis)
+    }
 }

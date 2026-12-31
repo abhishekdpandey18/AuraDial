@@ -5,6 +5,9 @@ import android.net.Uri
 import android.util.AtomicFile
 import com.example.core.common.DispatcherProvider
 import java.io.File
+import java.io.InputStream
+import java.io.InputStreamReader
+import java.util.UUID
 import com.example.core.data.local.BlockedRuleDao
 import com.example.core.data.local.BlockedRuleEntity
 import com.example.core.data.local.CallNoteDao
@@ -100,7 +103,7 @@ class BackupManager(
             }
 
             val payloadBytes = root.toString(2).toByteArray(Charsets.UTF_8)
-            val stagingFile = File(context.cacheDir, "auradial_backup_staging.json")
+            val stagingFile = File(context.cacheDir, "auradial_backup_staging_${UUID.randomUUID()}.json")
             val atomicFile = AtomicFile(stagingFile)
             try {
                 val stageOut = atomicFile.startWrite()
@@ -137,10 +140,10 @@ class BackupManager(
             val inputStream = context.contentResolver.openInputStream(uri)
                 ?: return@withContext Result.failure(IllegalStateException("Unable to open backup file"))
 
-            val jsonText = inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
-                reader.readText()
-            }
-            if (jsonText.isBlank() || jsonText.length > MAX_BACKUP_CHARS) {
+            val jsonText = inputStream.use { stream ->
+                readBoundedUtf8(stream, MAX_BACKUP_CHARS)
+            } ?: return@withContext Result.failure(IllegalArgumentException("Backup file exceeds maximum allowed size"))
+            if (jsonText.isBlank()) {
                 return@withContext Result.failure(IllegalArgumentException("Invalid backup file size"))
             }
 
@@ -150,19 +153,20 @@ class BackupManager(
                 return@withContext Result.failure(IllegalArgumentException("Unsupported backup version"))
             }
 
-            root.optJSONObject("customization")?.let { custJson ->
-                val current = customizationDataStore.getSnapshot()
-                val restored = DialerCustomizationState.fromJson(custJson, current)
-                customizationDataStore.applyState(restored)
-                settingsDataStore.setThemeMode(restored.themeMode)
-                settingsDataStore.setUseDynamicColor(restored.useDynamicColor)
+            // Parse & validate all sections in memory BEFORE mutating preferences or Room tables.
+            val currentCustomization = customizationDataStore.getSnapshot()
+            val restoredCustomization = root.optJSONObject("customization")?.let { custJson ->
+                DialerCustomizationState.fromJson(custJson, currentCustomization)
             }
 
-            root.optJSONArray("notes")?.let { arr ->
-                val existingKeys = callNoteDao.getAllSnapshot().mapTo(HashSet()) {
-                    Triple(it.normalizedNumber, it.noteText, it.createdAtUtc)
-                }
-                val imported = mutableListOf<CallNoteEntity>()
+            val notesArr = root.optJSONArray("notes")
+            val speedDialsArr = root.optJSONArray("speedDials")
+            val rulesArr = root.optJSONArray("blockedRules")
+            val presetsArr = root.optJSONArray("presets")
+            val templatesArr = root.optJSONArray("rejectTemplates")
+
+            val parsedNotes = notesArr?.let { arr ->
+                val list = mutableListOf<CallNoteEntity>()
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
                     val text = obj.optString("noteText").trim()
@@ -170,8 +174,7 @@ class BackupManager(
                     if (text.isEmpty() || num.isEmpty()) continue
                     val callId = if (obj.isNull("callId")) null else obj.optLong("callId")
                     val createdAt = obj.optLong("createdAtUtc", System.currentTimeMillis())
-                    if (!existingKeys.add(Triple(num, text, createdAt))) continue
-                    imported.add(
+                    list.add(
                         CallNoteEntity(
                             normalizedNumber = num,
                             callId = callId,
@@ -182,18 +185,18 @@ class BackupManager(
                         )
                     )
                 }
-                if (imported.isNotEmpty()) callNoteDao.upsertAll(imported)
-            }
+                list
+            }.orEmpty()
 
-            root.optJSONArray("speedDials")?.let { arr ->
-                val imported = mutableListOf<SpeedDialEntity>()
+            val parsedSpeedDials = speedDialsArr?.let { arr ->
+                val list = mutableListOf<SpeedDialEntity>()
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
                     val digit = obj.optInt("digit", -1)
                     val phone = obj.optString("phoneNumber").trim()
                     val name = obj.optString("displayName").trim()
                     if (digit !in 2..9 || phone.isEmpty()) continue
-                    imported.add(
+                    list.add(
                         SpeedDialEntity(
                             digit = digit,
                             contactId = obj.optLong("contactId", 0L),
@@ -202,14 +205,11 @@ class BackupManager(
                         )
                     )
                 }
-                if (imported.isNotEmpty()) speedDialDao.upsertAll(imported)
-            }
+                list
+            }.orEmpty()
 
-            root.optJSONArray("blockedRules")?.let { arr ->
-                val existingKeys = blockedRuleDao.getAllSnapshot().mapTo(HashSet()) {
-                    it.pattern to it.matchType
-                }
-                val imported = mutableListOf<BlockedRuleEntity>()
+            val parsedRules = rulesArr?.let { arr ->
+                val list = mutableListOf<BlockedRuleEntity>()
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
                     val pattern = obj.optString("pattern").trim()
@@ -217,9 +217,8 @@ class BackupManager(
                         .let { runCatching { BlockMatchType.valueOf(it) }.getOrDefault(BlockMatchType.EXACT) }
                     if (pattern.isEmpty() && matchType != BlockMatchType.UNKNOWN) continue
                     val resolvedPattern = pattern.ifEmpty { "UNKNOWN" }
-                    if (!existingKeys.add(resolvedPattern to matchType.name)) continue
                     val label = if (obj.isNull("label")) null else obj.optString("label").takeIf { it.isNotBlank() }
-                    imported.add(
+                    list.add(
                         BlockedRuleEntity(
                             pattern = resolvedPattern,
                             matchType = matchType.name,
@@ -230,21 +229,17 @@ class BackupManager(
                         )
                     )
                 }
-                if (imported.isNotEmpty()) blockedRuleDao.upsertAll(imported)
-            }
+                list
+            }.orEmpty()
 
-            root.optJSONArray("presets")?.let { arr ->
-                val existingKeys = themePresetDao.getAllSnapshot().mapTo(HashSet()) {
-                    it.name to it.payloadJson
-                }
-                val imported = mutableListOf<ThemePresetEntity>()
+            val parsedPresets = presetsArr?.let { arr ->
+                val list = mutableListOf<ThemePresetEntity>()
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
                     val name = obj.optString("name").trim()
                     val payload = obj.optString("payloadJson").trim()
                     if (name.isEmpty() || payload.isEmpty()) continue
-                    if (!existingKeys.add(name to payload)) continue
-                    imported.add(
+                    list.add(
                         ThemePresetEntity(
                             name = name,
                             payloadJson = payload,
@@ -252,24 +247,72 @@ class BackupManager(
                         )
                     )
                 }
-                if (imported.isNotEmpty()) themePresetDao.upsertAll(imported)
-            }
+                list
+            }.orEmpty()
 
-            root.optJSONArray("rejectTemplates")?.let { arr ->
-                val existingMessages = rejectTemplateDao.getAllSnapshot().mapTo(HashSet()) { it.message }
-                val imported = mutableListOf<RejectTemplateEntity>()
+            val parsedTemplates = templatesArr?.let { arr ->
+                val list = mutableListOf<RejectTemplateEntity>()
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
                     val message = obj.optString("message").trim()
-                    if (message.isEmpty() || !existingMessages.add(message)) continue
-                    imported.add(
+                    if (message.isEmpty()) continue
+                    list.add(
                         RejectTemplateEntity(
                             message = message,
                             sortOrder = obj.optInt("sortOrder", i)
                         )
                     )
                 }
-                if (imported.isNotEmpty()) rejectTemplateDao.upsertAll(imported)
+                list
+            }.orEmpty()
+
+            // Apply validated payload only after full parsing succeeds.
+            if (restoredCustomization != null) {
+                customizationDataStore.applyState(restoredCustomization)
+                settingsDataStore.setThemeMode(restoredCustomization.themeMode)
+                settingsDataStore.setUseDynamicColor(restoredCustomization.useDynamicColor)
+            }
+
+            if (parsedNotes.isNotEmpty()) {
+                val existingKeys = callNoteDao.getAllSnapshot().mapTo(HashSet()) {
+                    Triple(it.normalizedNumber, it.noteText, it.createdAtUtc)
+                }
+                val newNotes = parsedNotes.filter {
+                    existingKeys.add(Triple(it.normalizedNumber, it.noteText, it.createdAtUtc))
+                }
+                if (newNotes.isNotEmpty()) callNoteDao.upsertAll(newNotes)
+            }
+
+            if (parsedSpeedDials.isNotEmpty()) {
+                speedDialDao.upsertAll(parsedSpeedDials)
+            }
+
+            if (parsedRules.isNotEmpty()) {
+                val existingKeys = blockedRuleDao.getAllSnapshot().mapTo(HashSet()) {
+                    it.pattern to it.matchType
+                }
+                val newRules = parsedRules.filter {
+                    existingKeys.add(it.pattern to it.matchType)
+                }
+                if (newRules.isNotEmpty()) blockedRuleDao.upsertAll(newRules)
+            }
+
+            if (parsedPresets.isNotEmpty()) {
+                val existingKeys = themePresetDao.getAllSnapshot().mapTo(HashSet()) {
+                    it.name to it.payloadJson
+                }
+                val newPresets = parsedPresets.filter {
+                    existingKeys.add(it.name to it.payloadJson)
+                }
+                if (newPresets.isNotEmpty()) themePresetDao.upsertAll(newPresets)
+            }
+
+            if (parsedTemplates.isNotEmpty()) {
+                val existingMessages = rejectTemplateDao.getAllSnapshot().mapTo(HashSet()) { it.message }
+                val newTemplates = parsedTemplates.filter {
+                    existingMessages.add(it.message)
+                }
+                if (newTemplates.isNotEmpty()) rejectTemplateDao.upsertAll(newTemplates)
             }
 
             Result.success(Unit)
@@ -278,6 +321,21 @@ class BackupManager(
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    private fun readBoundedUtf8(stream: InputStream, maxChars: Int): String? {
+        val reader = InputStreamReader(stream, Charsets.UTF_8)
+        val buffer = CharArray(8192)
+        val sb = StringBuilder()
+        var total = 0
+        while (true) {
+            val read = reader.read(buffer)
+            if (read == -1) break
+            total += read
+            if (total > maxChars) return null
+            sb.append(buffer, 0, read)
+        }
+        return sb.toString()
     }
 
     companion object {

@@ -3,6 +3,8 @@ package com.example.core.data.repository
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import com.example.core.common.DispatcherProvider
@@ -33,6 +35,7 @@ class CallMediaStorageManager(
         prefix: String = "global",
         protectedPaths: Set<String> = emptySet()
     ): Result<StoredCallMedia> = withContext(dispatchers.io) {
+        var tempFile: File? = null
         try {
             val mime = context.contentResolver.getType(uri).orEmpty().lowercase()
             val isVideo = mime.startsWith("video/")
@@ -40,13 +43,14 @@ class CallMediaStorageManager(
 
             val targetName = "${prefix}_${UUID.randomUUID().toString().take(8)}.$ext"
             val targetFile = File(mediaDir, targetName)
-            val tempFile = File(mediaDir, "$targetName.tmp")
+            val tmp = File(mediaDir, "$targetName.tmp")
+            tempFile = tmp
 
             if (isVideo) {
                 val input = context.contentResolver.openInputStream(uri)
                     ?: return@withContext Result.failure(IllegalStateException("Unable to read video"))
                 input.use { stream ->
-                    FileOutputStream(tempFile).use { out ->
+                    FileOutputStream(tmp).use { out ->
                         stream.copyTo(out, bufferSize = COPY_BUFFER_BYTES)
                         out.fd.sync()
                     }
@@ -61,7 +65,7 @@ class CallMediaStorageManager(
                         @Suppress("DEPRECATION")
                         Bitmap.CompressFormat.WEBP
                     }
-                    FileOutputStream(tempFile).use { out ->
+                    FileOutputStream(tmp).use { out ->
                         decoded.compress(format, WEBP_QUALITY, out)
                         out.fd.sync()
                     }
@@ -70,15 +74,18 @@ class CallMediaStorageManager(
                 }
             }
 
-            if (!tempFile.renameTo(targetFile)) {
-                tempFile.copyTo(targetFile, overwrite = true)
-                tempFile.delete()
+            if (!tmp.renameTo(targetFile)) {
+                tmp.copyTo(targetFile, overwrite = true)
+                tmp.delete()
             }
+            tempFile = null
             pruneLruCache(protectedPaths + targetFile.absolutePath)
             Result.success(StoredCallMedia(path = targetFile.absolutePath, isVideo = isVideo))
         } catch (e: CancellationException) {
+            tempFile?.delete()
             throw e
         } catch (e: Exception) {
+            tempFile?.delete()
             Result.failure(e)
         }
     }
@@ -153,14 +160,55 @@ class CallMediaStorageManager(
         } ?: return null
 
         val maxSide = maxOf(raw.width, raw.height)
-        if (maxSide <= maxDim) return raw
+        val scaled = if (maxSide <= maxDim) {
+            raw
+        } else {
+            val scale = maxDim.toFloat() / maxSide.toFloat()
+            val scaledW = (raw.width * scale).toInt().coerceAtLeast(1)
+            val scaledH = (raw.height * scale).toInt().coerceAtLeast(1)
+            Bitmap.createScaledBitmap(raw, scaledW, scaledH, true).also {
+                if (it != raw) raw.recycle()
+            }
+        }
 
-        val scale = maxDim.toFloat() / maxSide.toFloat()
-        val scaledW = (raw.width * scale).toInt().coerceAtLeast(1)
-        val scaledH = (raw.height * scale).toInt().coerceAtLeast(1)
-        val scaled = Bitmap.createScaledBitmap(raw, scaledW, scaledH, true)
-        if (scaled != raw) raw.recycle()
-        return scaled
+        val orientation = readExifOrientation(uri)
+        return applyExifOrientation(scaled, orientation)
+    }
+
+    private fun readExifOrientation(uri: Uri): Int {
+        return runCatching {
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                ExifInterface(stream).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )
+            } ?: ExifInterface.ORIENTATION_NORMAL
+        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+    }
+
+    private fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
+        val matrix = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> {
+                matrix.postRotate(90f)
+                matrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_TRANSVERSE -> {
+                matrix.postRotate(270f)
+                matrix.postScale(-1f, 1f)
+            }
+            else -> return bitmap
+        }
+        return runCatching {
+            val transformed = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+            if (transformed != bitmap) bitmap.recycle()
+            transformed
+        }.getOrDefault(bitmap)
     }
 
     companion object {

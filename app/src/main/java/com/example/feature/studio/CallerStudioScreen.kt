@@ -1,12 +1,14 @@
 package com.example.feature.studio
 
 import android.telecom.Call
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.example.core.ui.OneDialIcons
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -34,20 +35,26 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
@@ -56,12 +63,20 @@ import com.example.core.domain.CallAnswerStyle
 import com.example.core.domain.CallAvatarLayout
 import com.example.core.domain.CallBackgroundType
 import com.example.core.domain.CallButtonShape
+import com.example.core.domain.CallerNamePosition
 import com.example.core.domain.DialerCustomizationState
+import com.example.core.domain.MediaFramingConfig
+import com.example.core.domain.MediaScaleMode
 import com.example.core.domain.OngoingButtonGrid
+import com.example.core.domain.PulseRingStyle
 import com.example.core.telecom.ActiveCallUiState
 import com.example.core.telecom.SimulatedCallController
+import com.example.core.ui.OneDialIcons
 import com.example.feature.incall.InCallScreenContent
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @Composable
 fun CallerStudioScreen(
@@ -73,50 +88,157 @@ fun CallerStudioScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+
+    var activeOverrideNumber by remember(contactOverrideNumber) { mutableStateOf(contactOverrideNumber) }
+    var activeOverrideName by remember(contactOverrideName) { mutableStateOf(contactOverrideName) }
+    var showContactScreensSheet by remember { mutableStateOf(false) }
+
     val state by container.customizationRepository.stateFlow.collectAsStateWithLifecycle(
         initialValue = DialerCustomizationState()
     )
-    val contactTheme by remember(contactOverrideNumber) {
-        if (!contactOverrideNumber.isNullOrBlank()) {
-            container.customizationRepository.observeContactTheme(contactOverrideNumber)
+    val allOverrides by container.customizationRepository.contactThemesFlow.collectAsStateWithLifecycle(
+        initialValue = emptyList()
+    )
+    val allContacts by container.contactsRepository.contactsFlow.collectAsStateWithLifecycle(
+        initialValue = emptyList()
+    )
+    val contactTheme by remember(activeOverrideNumber) {
+        val num = activeOverrideNumber
+        if (!num.isNullOrBlank()) {
+            container.customizationRepository.observeContactTheme(num)
         } else {
-            kotlinx.coroutines.flow.flowOf(null)
+            flowOf(null)
         }
     }.collectAsStateWithLifecycle(initialValue = null)
+
+    val handleBack: () -> Unit = {
+        if (contactOverrideNumber == null && activeOverrideNumber != null) {
+            activeOverrideNumber = null
+            activeOverrideName = null
+        } else {
+            onBack()
+        }
+    }
+
+    BackHandler(enabled = contactOverrideNumber == null && activeOverrideNumber != null) {
+        activeOverrideNumber = null
+        activeOverrideName = null
+    }
+
+    // 120fps local framing draft state (persisted on commit or gesture debounce)
+    val sourceFraming = remember(activeOverrideNumber, contactTheme, state) {
+        if (activeOverrideNumber != null) {
+            contactTheme?.toFramingConfig() ?: state.toFramingConfig()
+        } else {
+            state.toFramingConfig()
+        }
+    }
+    var draftFraming by remember { mutableStateOf(sourceFraming) }
+    var hasPendingGestureSave by remember { mutableStateOf(false) }
+    var gestureSaveTick by remember { mutableIntStateOf(0) }
+    var previewSize by remember { mutableStateOf(IntSize.Zero) }
+
+    LaunchedEffect(activeOverrideNumber) {
+        hasPendingGestureSave = false
+        draftFraming = sourceFraming
+    }
+
+    LaunchedEffect(sourceFraming) {
+        if (!hasPendingGestureSave) {
+            draftFraming = sourceFraming
+        }
+    }
+
+    val latestOverrideNumber by rememberUpdatedState(activeOverrideNumber)
+    val latestContactTheme by rememberUpdatedState(contactTheme)
+    val latestGlobalState by rememberUpdatedState(state)
+
+    suspend fun saveOverride(
+        targetNumber: String,
+        backgroundType: CallBackgroundType = latestContactTheme?.backgroundType ?: latestGlobalState.callBackgroundType,
+        mediaPath: String? = latestContactTheme?.mediaPath,
+        mediaIsVideo: Boolean = latestContactTheme?.mediaIsVideo ?: false,
+        accentHex: String? = latestContactTheme?.accentHex,
+        dimPercent: Int = latestContactTheme?.dimPercent ?: latestGlobalState.callBackgroundDimPercent,
+        blurDp: Int = latestContactTheme?.blurDp ?: latestGlobalState.callBackgroundBlurDp,
+        gradientPresetIndex: Int = latestContactTheme?.gradientPresetIndex ?: latestGlobalState.callGradientPresetIndex,
+        vignettePercent: Int = latestContactTheme?.vignettePercent ?: latestGlobalState.callBackgroundVignettePercent,
+        framing: MediaFramingConfig = draftFraming
+    ) {
+        container.customizationRepository.saveContactTheme(
+            rawNumber = targetNumber,
+            backgroundType = backgroundType,
+            mediaPath = mediaPath,
+            mediaIsVideo = mediaIsVideo,
+            accentHex = accentHex,
+            dimPercent = dimPercent,
+            blurDp = blurDp,
+            gradientPresetIndex = gradientPresetIndex,
+            vignettePercent = vignettePercent,
+            framing = framing
+        )
+    }
+
+    suspend fun persistFraming(framing: MediaFramingConfig) {
+        val overrideNum = latestOverrideNumber
+        if (overrideNum != null) {
+            saveOverride(targetNumber = overrideNum, framing = framing)
+        } else {
+            container.customizationRepository.update { cur ->
+                cur.copy(
+                    mediaScaleMode = framing.scaleMode,
+                    mediaZoomPercent = framing.zoomPercent.coerceIn(100, 300),
+                    mediaPanX = framing.panX.coerceIn(-100, 100),
+                    mediaPanY = framing.panY.coerceIn(-100, 100),
+                    mediaRotationDeg = framing.sanitizedRotation(),
+                    mediaMirror = framing.mirror,
+                    mediaBrightnessPercent = framing.brightnessPercent.coerceIn(-50, 50),
+                    mediaContrastPercent = framing.contrastPercent.coerceIn(50, 150),
+                    mediaSaturationPercent = framing.saturationPercent.coerceIn(0, 200),
+                    videoPlaybackSpeed = framing.playbackSpeed.coerceIn(0.5f, 1.5f),
+                    videoAudioMode = framing.videoAudioMode,
+                    videoLoopStartPercent = framing.loopStartPercent.coerceIn(0, 90),
+                    videoLoopEndPercent = framing.loopEndPercent.coerceIn(10, 100)
+                )
+            }
+        }
+    }
+
+    LaunchedEffect(gestureSaveTick) {
+        if (gestureSaveTick > 0) {
+            delay(250L)
+            persistFraming(draftFraming)
+            hasPendingGestureSave = false
+        }
+    }
 
     var previewIncoming by remember { mutableStateOf(true) }
     var showDelayMenu by remember { mutableStateOf(false) }
 
     val savedMediaMsg = stringResource(R.string.studio_media_saved)
     val ringScheduledTemplate = stringResource(R.string.studio_test_ring_scheduled)
+    val clearedMsg = stringResource(R.string.studio_override_cleared)
 
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                val prefix = if (contactOverrideNumber != null) "contact" else "global"
+                val targetNum = latestOverrideNumber
+                val prefix = if (targetNum != null) "contact" else "global"
                 val result = container.mediaStorage.importMedia(uri, prefix)
                 result.onSuccess { stored ->
                     val nextType = if (stored.isVideo) CallBackgroundType.VIDEO else CallBackgroundType.IMAGE
-                    if (contactOverrideNumber != null) {
-                        val previousMedia = contactTheme?.mediaPath
-                        container.customizationRepository.saveContactTheme(
-                            rawNumber = contactOverrideNumber,
+                    if (targetNum != null) {
+                        saveOverride(
+                            targetNumber = targetNum,
                             backgroundType = nextType,
                             mediaPath = stored.path,
                             mediaIsVideo = stored.isVideo,
-                            accentHex = contactTheme?.accentHex,
-                            dimPercent = contactTheme?.dimPercent ?: state.callBackgroundDimPercent,
-                            blurDp = contactTheme?.blurDp ?: state.callBackgroundBlurDp,
-                            gradientPresetIndex = contactTheme?.gradientPresetIndex ?: state.callGradientPresetIndex,
-                            vignettePercent = contactTheme?.vignettePercent ?: state.callBackgroundVignettePercent
+                            framing = draftFraming
                         )
-                        if (previousMedia != null && previousMedia != stored.path) {
-                            container.mediaStorage.deleteMedia(previousMedia)
-                        }
                     } else {
-                        container.mediaStorage.deleteMedia(state.callMediaPath)
+                        container.mediaStorage.deleteMedia(latestGlobalState.callMediaPath)
                         container.customizationRepository.update {
                             it.copy(
                                 callBackgroundType = nextType,
@@ -126,19 +248,25 @@ fun CallerStudioScreen(
                         }
                     }
                     onShowSnackbar(savedMediaMsg)
-                }.onFailure { err ->
-                    onShowSnackbar(err.message ?: "Unable to import media")
                 }
             }
         }
     }
 
+    val activeBgType = contactTheme?.backgroundType ?: state.callBackgroundType
+    val activeIsVideo = if (activeOverrideNumber != null) {
+        contactTheme?.mediaIsVideo ?: false
+    } else {
+        state.callMediaIsVideo
+    }
+    val hasEditableMedia = activeBgType == CallBackgroundType.IMAGE || activeBgType == CallBackgroundType.VIDEO
+
     val previewCallState = ActiveCallUiState(
         hasCall = true,
-        displayName = contactOverrideName ?: stringResource(R.string.studio_test_caller_name),
-        number = contactOverrideNumber ?: stringResource(R.string.studio_test_caller_number),
+        displayName = activeOverrideName ?: stringResource(R.string.studio_test_caller_name),
+        number = activeOverrideNumber ?: stringResource(R.string.studio_test_caller_number),
         state = if (previewIncoming) Call.STATE_RINGING else Call.STATE_ACTIVE,
-        simLabel = "SIM 1"
+        simLabel = stringResource(R.string.settings_sim_1)
     )
 
     Column(
@@ -153,20 +281,35 @@ fun CallerStudioScreen(
                 .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onBack) {
-                Icon(OneDialIcons.vector(OneDialIcons.ArrowBack), contentDescription = stringResource(R.string.action_back))
+            IconButton(
+                onClick = handleBack,
+                modifier = Modifier.testTag("studio_back_button")
+            ) {
+                Icon(
+                    OneDialIcons.vector(OneDialIcons.ArrowBack),
+                    contentDescription = stringResource(R.string.action_back)
+                )
             }
-            Text(
-                text = contactOverrideName ?: stringResource(R.string.studio_title),
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.weight(1f)
-            )
-            if (contactOverrideNumber != null && contactTheme != null) {
-                val clearedMsg = stringResource(R.string.studio_override_cleared)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = activeOverrideName ?: stringResource(R.string.studio_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1
+                )
+                if (activeOverrideNumber != null) {
+                    Text(
+                        text = stringResource(R.string.contacts_call_theme_assigned),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+            if (activeOverrideNumber != null && contactTheme != null) {
                 IconButton(
                     onClick = {
+                        val numToClear = activeOverrideNumber ?: return@IconButton
                         scope.launch {
-                            container.customizationRepository.clearContactTheme(contactOverrideNumber)
+                            container.customizationRepository.clearContactTheme(numToClear)
                             onShowSnackbar(clearedMsg)
                         }
                     },
@@ -185,7 +328,11 @@ fun CallerStudioScreen(
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     modifier = Modifier.testTag("studio_test_ring_button")
                 ) {
-                    Icon(OneDialIcons.vector(OneDialIcons.RingVolume), contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(
+                        OneDialIcons.vector(OneDialIcons.RingVolume),
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(stringResource(R.string.studio_test_ring))
                 }
@@ -209,7 +356,7 @@ fun CallerStudioScreen(
             }
         }
 
-        // Top 52% live interactive InCallScreen canvas
+        // Top 50% live interactive InCallScreen canvas with 120fps pinch-to-zoom & drag-to-pan
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -217,12 +364,47 @@ fun CallerStudioScreen(
                 .padding(horizontal = 16.dp, vertical = 4.dp)
                 .clip(RoundedCornerShape(28.dp))
                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(28.dp))
+                .onSizeChanged { previewSize = it }
+                .then(
+                    if (hasEditableMedia) {
+                        Modifier.pointerInput(activeOverrideNumber, previewSize) {
+                            detectTransformGestures { _, pan, zoom, _ ->
+                                val cur = draftFraming
+                                val nextZoom = (cur.zoomPercent * zoom).roundToInt().coerceIn(100, 300)
+                                val widthDenom = (previewSize.width * 0.45f).coerceAtLeast(1f)
+                                val heightDenom = (previewSize.height * 0.45f).coerceAtLeast(1f)
+                                val nextPanX = (cur.panX + (pan.x / widthDenom) * 100f).roundToInt().coerceIn(-100, 100)
+                                val nextPanY = (cur.panY + (pan.y / heightDenom) * 100f).roundToInt().coerceIn(-100, 100)
+                                val nextMode = if (nextZoom > 102 && cur.scaleMode != MediaScaleMode.STRETCH) {
+                                    MediaScaleMode.ZOOM
+                                } else {
+                                    cur.scaleMode
+                                }
+                                hasPendingGestureSave = true
+                                draftFraming = cur.copy(
+                                    scaleMode = nextMode,
+                                    zoomPercent = nextZoom,
+                                    panX = nextPanX,
+                                    panY = nextPanY
+                                )
+                                gestureSaveTick++
+                            }
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
         ) {
             InCallScreenContent(
                 state = previewCallState,
                 customization = state,
                 contactTheme = contactTheme,
-                callerNotePreview = if (state.showCallerNotesOnScreen) "Design review at 10 AM" else null,
+                framingOverride = draftFraming,
+                callerNotePreview = if (state.showCallerNotesOnScreen) {
+                    stringResource(R.string.studio_caller_notes)
+                } else {
+                    null
+                },
                 isLowRamDevice = container.isLowRamDevice,
                 isPreview = true,
                 onAnswer = { previewIncoming = false },
@@ -234,6 +416,51 @@ fun CallerStudioScreen(
                 onPlayDtmf = {},
                 onSaveQuickNote = {}
             )
+
+            // Top-left pinch hint / reset framing overlay
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (hasEditableMedia) {
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(50.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.studio_pinch_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+                if (draftFraming != MediaFramingConfig.DEFAULT) {
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.55f),
+                        shape = CircleShape
+                    ) {
+                        IconButton(
+                            onClick = {
+                                hasPendingGestureSave = false
+                                draftFraming = MediaFramingConfig.DEFAULT
+                                scope.launch { persistFraming(MediaFramingConfig.DEFAULT) }
+                            },
+                            modifier = Modifier.testTag("studio_preview_reset_framing_button")
+                        ) {
+                            Icon(
+                                imageVector = OneDialIcons.vector(OneDialIcons.RestartAlt),
+                                contentDescription = stringResource(R.string.studio_reset_framing),
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
 
             // Incoming | Ongoing pill overlay
             Surface(
@@ -271,35 +498,66 @@ fun CallerStudioScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            if (activeOverrideNumber == null) {
+                item(key = "contact_call_screens") {
+                    CompactStudioCard {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showContactScreensSheet = true }
+                                .testTag("studio_contact_screens_row"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = OneDialIcons.vector(OneDialIcons.Contacts),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = stringResource(R.string.studio_contact_screens),
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                            }
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(50.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.studio_override_count, allOverrides.size),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             item(key = "bg_type") {
-                val selectedType = contactTheme?.backgroundType ?: state.callBackgroundType
                 CompactStudioCard {
                     StudioPillRow(
                         label = stringResource(R.string.studio_bg_type),
                         options = CallBackgroundType.entries,
-                        selected = selectedType,
+                        selected = activeBgType,
                         labelFor = {
                             when (it) {
-                                CallBackgroundType.DEFAULT -> "Dark"
-                                CallBackgroundType.IMAGE -> "Photo"
-                                CallBackgroundType.VIDEO -> "Video"
-                                CallBackgroundType.GRADIENT -> "Gradient"
+                                CallBackgroundType.DEFAULT -> stringResource(R.string.studio_bg_dark)
+                                CallBackgroundType.IMAGE -> stringResource(R.string.studio_bg_photo)
+                                CallBackgroundType.VIDEO -> stringResource(R.string.studio_bg_video)
+                                CallBackgroundType.GRADIENT -> stringResource(R.string.studio_gradient)
                             }
                         },
                         onSelect = { type ->
+                            val targetNum = activeOverrideNumber
                             scope.launch {
-                                if (contactOverrideNumber != null) {
-                                    container.customizationRepository.saveContactTheme(
-                                        rawNumber = contactOverrideNumber,
-                                        backgroundType = type,
-                                        mediaPath = contactTheme?.mediaPath,
-                                        mediaIsVideo = contactTheme?.mediaIsVideo ?: false,
-                                        accentHex = contactTheme?.accentHex,
-                                        dimPercent = contactTheme?.dimPercent ?: state.callBackgroundDimPercent,
-                                        blurDp = contactTheme?.blurDp ?: state.callBackgroundBlurDp,
-                                        gradientPresetIndex = contactTheme?.gradientPresetIndex ?: state.callGradientPresetIndex,
-                                        vignettePercent = contactTheme?.vignettePercent ?: state.callBackgroundVignettePercent
-                                    )
+                                if (targetNum != null) {
+                                    saveOverride(targetNumber = targetNum, backgroundType = type)
                                 } else {
                                     container.customizationRepository.update { it.copy(callBackgroundType = type) }
                                 }
@@ -330,22 +588,21 @@ fun CallerStudioScreen(
                                             else Modifier
                                         )
                                         .clickable {
+                                            val targetNum = activeOverrideNumber
                                             scope.launch {
-                                                if (contactOverrideNumber != null) {
-                                                    container.customizationRepository.saveContactTheme(
-                                                        rawNumber = contactOverrideNumber,
+                                                if (targetNum != null) {
+                                                    saveOverride(
+                                                        targetNumber = targetNum,
                                                         backgroundType = CallBackgroundType.GRADIENT,
-                                                        mediaPath = contactTheme?.mediaPath,
-                                                        mediaIsVideo = contactTheme?.mediaIsVideo ?: false,
-                                                        accentHex = contactTheme?.accentHex,
-                                                        dimPercent = contactTheme?.dimPercent ?: state.callBackgroundDimPercent,
-                                                        blurDp = contactTheme?.blurDp ?: state.callBackgroundBlurDp,
-                                                        gradientPresetIndex = idx,
-                                                        vignettePercent = contactTheme?.vignettePercent ?: state.callBackgroundVignettePercent
+                                                        mediaIsVideo = false,
+                                                        gradientPresetIndex = idx
                                                     )
                                                 } else {
                                                     container.customizationRepository.update {
-                                                        it.copy(callBackgroundType = CallBackgroundType.GRADIENT, callGradientPresetIndex = idx)
+                                                        it.copy(
+                                                            callBackgroundType = CallBackgroundType.GRADIENT,
+                                                            callGradientPresetIndex = idx
+                                                        )
                                                     }
                                                 }
                                             }
@@ -370,8 +627,15 @@ fun CallerStudioScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Icon(OneDialIcons.vector(OneDialIcons.PhotoLibrary), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                OneDialIcons.vector(OneDialIcons.PhotoLibrary),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
                             Text(stringResource(R.string.studio_pick_media), style = MaterialTheme.typography.titleSmall)
                         }
                         Surface(
@@ -389,68 +653,97 @@ fun CallerStudioScreen(
                 }
             }
 
-            item(key = "sliders") {
-                val persistedDim = contactTheme?.dimPercent ?: state.callBackgroundDimPercent
-                val persistedBlur = contactTheme?.blurDp ?: state.callBackgroundBlurDp
-                val persistedVignette = contactTheme?.vignettePercent ?: state.callBackgroundVignettePercent
-                var dimDraft by remember(persistedDim) { mutableIntStateOf(persistedDim) }
-                var blurDraft by remember(persistedBlur) { mutableIntStateOf(persistedBlur) }
-                var vignetteDraft by remember(persistedVignette) { mutableIntStateOf(persistedVignette) }
-                val persistSliders: () -> Unit = {
-                    scope.launch {
-                        if (contactOverrideNumber != null) {
-                            container.customizationRepository.saveContactTheme(
-                                rawNumber = contactOverrideNumber,
-                                backgroundType = contactTheme?.backgroundType ?: state.callBackgroundType,
-                                mediaPath = contactTheme?.mediaPath,
-                                mediaIsVideo = contactTheme?.mediaIsVideo ?: false,
-                                accentHex = contactTheme?.accentHex,
-                                dimPercent = dimDraft,
-                                blurDp = blurDraft,
-                                gradientPresetIndex = contactTheme?.gradientPresetIndex ?: state.callGradientPresetIndex,
-                                vignettePercent = vignetteDraft
-                            )
+            item(key = "framing_and_color") {
+                CallerStudioFramingControls(
+                    framing = draftFraming,
+                    isVideo = activeIsVideo,
+                    onChange = { next, commit ->
+                        draftFraming = next
+                        if (commit) {
+                            hasPendingGestureSave = false
+                            scope.launch { persistFraming(next) }
                         } else {
-                            container.customizationRepository.update {
-                                it.copy(
-                                    callBackgroundDimPercent = dimDraft,
-                                    callBackgroundBlurDp = blurDraft,
-                                    callBackgroundVignettePercent = vignetteDraft
-                                )
-                            }
+                            hasPendingGestureSave = true
                         }
+                    },
+                    onReset = {
+                        hasPendingGestureSave = false
+                        draftFraming = MediaFramingConfig.DEFAULT
+                        scope.launch { persistFraming(MediaFramingConfig.DEFAULT) }
                     }
-                }
+                )
+            }
+
+            item(key = "sliders") {
+                val dimVal = contactTheme?.dimPercent ?: state.callBackgroundDimPercent
+                val blurVal = contactTheme?.blurDp ?: state.callBackgroundBlurDp
+                val vignetteVal = contactTheme?.vignettePercent ?: state.callBackgroundVignettePercent
                 CompactStudioCard {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(stringResource(R.string.studio_dim), style = MaterialTheme.typography.titleSmall)
-                            Text("$dimDraft%", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.primary)
+                            Text(
+                                "$dimVal%",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
                         Slider(
-                            value = dimDraft.toFloat(),
-                            onValueChange = { dimDraft = it.toInt() },
-                            onValueChangeFinished = persistSliders,
+                            value = dimVal.toFloat(),
+                            onValueChange = { v ->
+                                val targetNum = activeOverrideNumber
+                                scope.launch {
+                                    if (targetNum != null) {
+                                        saveOverride(targetNumber = targetNum, dimPercent = v.toInt())
+                                    } else {
+                                        container.customizationRepository.update { it.copy(callBackgroundDimPercent = v.toInt()) }
+                                    }
+                                }
+                            },
                             valueRange = 0f..80f
                         )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(stringResource(R.string.studio_blur), style = MaterialTheme.typography.titleSmall)
-                            Text("${blurDraft}dp", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.primary)
+                            Text(
+                                "${blurVal}dp",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
                         Slider(
-                            value = blurDraft.toFloat(),
-                            onValueChange = { blurDraft = it.toInt() },
-                            onValueChangeFinished = persistSliders,
+                            value = blurVal.toFloat(),
+                            onValueChange = { v ->
+                                val targetNum = activeOverrideNumber
+                                scope.launch {
+                                    if (targetNum != null) {
+                                        saveOverride(targetNumber = targetNum, blurDp = v.toInt())
+                                    } else {
+                                        container.customizationRepository.update { it.copy(callBackgroundBlurDp = v.toInt()) }
+                                    }
+                                }
+                            },
                             valueRange = 0f..24f
                         )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(stringResource(R.string.studio_vignette), style = MaterialTheme.typography.titleSmall)
-                            Text("$vignetteDraft%", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.primary)
+                            Text(
+                                "$vignetteVal%",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
                         Slider(
-                            value = vignetteDraft.toFloat(),
-                            onValueChange = { vignetteDraft = it.toInt() },
-                            onValueChangeFinished = persistSliders,
+                            value = vignetteVal.toFloat(),
+                            onValueChange = { v ->
+                                val targetNum = activeOverrideNumber
+                                scope.launch {
+                                    if (targetNum != null) {
+                                        saveOverride(targetNumber = targetNum, vignettePercent = v.toInt())
+                                    } else {
+                                        container.customizationRepository.update { it.copy(callBackgroundVignettePercent = v.toInt()) }
+                                    }
+                                }
+                            },
                             valueRange = 0f..80f,
                             modifier = Modifier.testTag("studio_vignette_slider")
                         )
@@ -458,7 +751,7 @@ fun CallerStudioScreen(
                 }
             }
 
-            if (contactOverrideNumber == null) {
+            if (activeOverrideNumber == null) {
                 item(key = "layouts") {
                     CompactStudioCard {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -483,11 +776,57 @@ fun CallerStudioScreen(
                                     when (it) {
                                         CallAvatarLayout.LARGE_CIRCLE -> "Large"
                                         CallAvatarLayout.FULL_BLEED -> "Bleed"
-                                        CallAvatarLayout.COMPACT_TOP -> "Top"
+                                        CallAvatarLayout.COMPACT_TOP -> stringResource(R.string.studio_pos_top)
                                         CallAvatarLayout.HIDDEN -> "Hide"
                                     }
                                 },
                                 onSelect = { layout -> scope.launch { container.customizationRepository.update { it.copy(callAvatarLayout = layout) } } }
+                            )
+                            // Caller Name Size slider (22..40sp)
+                            Column {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(stringResource(R.string.studio_name_size), style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        "${state.callerNameSizeSp}sp",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                Slider(
+                                    value = state.callerNameSizeSp.toFloat(),
+                                    onValueChange = { v ->
+                                        val sp = v.roundToInt().coerceIn(22, 40)
+                                        scope.launch { container.customizationRepository.update { it.copy(callerNameSizeSp = sp) } }
+                                    },
+                                    valueRange = 22f..40f,
+                                    modifier = Modifier.testTag("studio_name_size_slider")
+                                )
+                            }
+                            StudioPillRow(
+                                label = stringResource(R.string.studio_name_pos),
+                                options = CallerNamePosition.entries,
+                                selected = state.callerNamePosition,
+                                labelFor = {
+                                    when (it) {
+                                        CallerNamePosition.TOP -> stringResource(R.string.studio_pos_top)
+                                        CallerNamePosition.CENTER -> stringResource(R.string.studio_pos_center)
+                                        CallerNamePosition.BOTTOM -> stringResource(R.string.studio_pos_bottom)
+                                    }
+                                },
+                                onSelect = { pos -> scope.launch { container.customizationRepository.update { it.copy(callerNamePosition = pos) } } }
+                            )
+                            StudioPillRow(
+                                label = stringResource(R.string.studio_pulse_ring),
+                                options = PulseRingStyle.entries,
+                                selected = state.pulseRingStyle,
+                                labelFor = {
+                                    when (it) {
+                                        PulseRingStyle.OFF -> stringResource(R.string.studio_pulse_off)
+                                        PulseRingStyle.SUBTLE -> stringResource(R.string.studio_pulse_subtle)
+                                        PulseRingStyle.GLOW -> stringResource(R.string.studio_pulse_glow)
+                                    }
+                                },
+                                onSelect = { ring -> scope.launch { container.customizationRepository.update { it.copy(pulseRingStyle = ring) } } }
                             )
                             StudioPillRow(
                                 label = stringResource(R.string.studio_button_grid),
@@ -563,13 +902,31 @@ fun CallerStudioScreen(
             item { Spacer(modifier = Modifier.height(16.dp)) }
         }
     }
+
+    if (showContactScreensSheet) {
+        ContactCallScreensSheet(
+            overrides = allOverrides,
+            contacts = allContacts,
+            onDismiss = { showContactScreensSheet = false },
+            onEditOverride = { number, displayName ->
+                activeOverrideNumber = number
+                activeOverrideName = displayName
+            },
+            onDeleteOverride = { number ->
+                scope.launch {
+                    container.customizationRepository.clearContactTheme(number)
+                    onShowSnackbar(clearedMsg)
+                }
+            }
+        )
+    }
 }
 
 @Composable
 private fun CompactStudioCard(content: @Composable () -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(24.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -583,7 +940,7 @@ private fun <T> StudioPillRow(
     label: String,
     options: List<T>,
     selected: T,
-    labelFor: (T) -> String,
+    labelFor: @Composable (T) -> String,
     onSelect: (T) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -605,7 +962,8 @@ private fun <T> StudioPillRow(
                         text = labelFor(option),
                         style = MaterialTheme.typography.labelSmall,
                         color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 7.dp)

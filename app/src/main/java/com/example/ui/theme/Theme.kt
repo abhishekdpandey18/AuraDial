@@ -15,8 +15,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.core.domain.AppFontFamily
 import com.example.core.domain.SurfaceStyle
 import com.example.core.domain.parseHexColorLong
 
@@ -41,7 +43,12 @@ data class OneDialExtendedColors(
     val isAmoled: Boolean = false,
     val amoledHairlineColor: Color = Color.Transparent,
     val cardCornerRadius: Dp = 24.dp,
-    val surfaceStyle: SurfaceStyle = SurfaceStyle.FLAT
+    val surfaceStyle: SurfaceStyle = SurfaceStyle.FLAT,
+    val cardBorderWidth: Dp = 1.dp,
+    val cardBorderOpacity: Float = 0.18f,
+    val dialogCornerRadius: Dp = 24.dp,
+    val sheetScrimOpacity: Float = 0.48f,
+    val highContrastOutlines: Boolean = false
 )
 
 private val LightExtendedColors = OneDialExtendedColors(
@@ -145,6 +152,12 @@ fun OneDialTheme(
     accentHex: String = "#00B755",
     cardCornerRadiusDp: Int = 24,
     surfaceStyle: SurfaceStyle = SurfaceStyle.FLAT,
+    fontFamily: AppFontFamily = AppFontFamily.JAKARTA,
+    cardBorderWidthDp: Float = 1f,
+    cardBorderOpacityPercent: Int = 18,
+    dialogCornerRadiusDp: Int = 24,
+    sheetScrimOpacityPercent: Int = 48,
+    highContrastOutlines: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -206,6 +219,7 @@ fun OneDialTheme(
     } else {
         baseExtended.messageBlue
     }
+    val borderAlpha = if (highContrastOutlines) 0.55f else (cardBorderOpacityPercent.coerceIn(0, 60) / 100f)
     val extendedColors = baseExtended.copy(
         callGreen = harmonizedCallGreen,
         callGreenContainer = if (useDynamicColor) harmonizedCallGreen.copy(alpha = if (isDark) 0.24f else 0.14f) else accentContainer,
@@ -214,17 +228,58 @@ fun OneDialTheme(
         messageBlue = harmonizedMessageBlue,
         messageBlueContainer = if (useDynamicColor) harmonizedMessageBlue.copy(alpha = if (isDark) 0.24f else 0.14f) else baseExtended.messageBlueContainer,
         isAmoled = isAmoled,
-        amoledHairlineColor = if (isAmoled) Color.White.copy(alpha = 0.14f) else Color.Transparent,
+        amoledHairlineColor = if (isAmoled || highContrastOutlines) Color.White.copy(alpha = borderAlpha.coerceAtLeast(0.14f)) else Color.Transparent,
         cardCornerRadius = clampedRadius,
-        surfaceStyle = surfaceStyle
+        surfaceStyle = surfaceStyle,
+        cardBorderWidth = cardBorderWidthDp.coerceIn(0f, 3f).dp,
+        cardBorderOpacity = borderAlpha,
+        dialogCornerRadius = dialogCornerRadiusDp.coerceIn(12, 36).dp,
+        sheetScrimOpacity = (sheetScrimOpacityPercent.coerceIn(20, 80) / 100f),
+        highContrastOutlines = highContrastOutlines
     )
+
+    val resolvedTypography = when (fontFamily) {
+        AppFontFamily.JAKARTA -> OneDialTypography
+        AppFontFamily.INTER -> OneDialTypography.copy(
+            displaySmall = OneDialTypography.displaySmall.copy(fontFamily = BodyFontFamily),
+            headlineMedium = OneDialTypography.headlineMedium.copy(fontFamily = BodyFontFamily),
+            headlineSmall = OneDialTypography.headlineSmall.copy(fontFamily = BodyFontFamily),
+            titleLarge = OneDialTypography.titleLarge.copy(fontFamily = BodyFontFamily)
+        )
+        AppFontFamily.SYSTEM -> OneDialTypography.copy(
+            displaySmall = OneDialTypography.displaySmall.copy(fontFamily = FontFamily.Default),
+            headlineMedium = OneDialTypography.headlineMedium.copy(fontFamily = FontFamily.Default),
+            headlineSmall = OneDialTypography.headlineSmall.copy(fontFamily = FontFamily.Default),
+            titleLarge = OneDialTypography.titleLarge.copy(fontFamily = FontFamily.Default),
+            titleMedium = OneDialTypography.titleMedium.copy(fontFamily = FontFamily.Default),
+            titleSmall = OneDialTypography.titleSmall.copy(fontFamily = FontFamily.Default),
+            bodyLarge = OneDialTypography.bodyLarge.copy(fontFamily = FontFamily.Default),
+            bodyMedium = OneDialTypography.bodyMedium.copy(fontFamily = FontFamily.Default),
+            bodySmall = OneDialTypography.bodySmall.copy(fontFamily = FontFamily.Default),
+            labelLarge = OneDialTypography.labelLarge.copy(fontFamily = FontFamily.Default),
+            labelMedium = OneDialTypography.labelMedium.copy(fontFamily = FontFamily.Default),
+            labelSmall = OneDialTypography.labelSmall.copy(fontFamily = FontFamily.Default)
+        )
+        AppFontFamily.MONO -> OneDialTypography.copy(
+            displaySmall = OneDialTypography.displaySmall.copy(fontFamily = FontFamily.Monospace),
+            headlineMedium = OneDialTypography.headlineMedium.copy(fontFamily = FontFamily.Monospace),
+            headlineSmall = OneDialTypography.headlineSmall.copy(fontFamily = FontFamily.Monospace),
+            titleLarge = OneDialTypography.titleLarge.copy(fontFamily = FontFamily.Monospace),
+            titleMedium = OneDialTypography.titleMedium.copy(fontFamily = FontFamily.Monospace),
+            titleSmall = OneDialTypography.titleSmall.copy(fontFamily = FontFamily.Monospace),
+            bodyLarge = OneDialTypography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+            bodyMedium = OneDialTypography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+            bodySmall = OneDialTypography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+        )
+    }
 
     CompositionLocalProvider(LocalOneDialColors provides extendedColors) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = OneDialTypography,
+            typography = resolvedTypography,
             shapes = OneDialShapes.copy(
                 large = androidx.compose.foundation.shape.RoundedCornerShape(clampedRadius),
+                extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(dialogCornerRadiusDp.coerceIn(12, 36).dp),
                 medium = androidx.compose.foundation.shape.RoundedCornerShape((cardCornerRadiusDp - 6).coerceAtLeast(6).dp)
             )
         ) {

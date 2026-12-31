@@ -86,7 +86,10 @@ fun PrivacyLockGate(
                 onClick = {
                     val intent = DeviceLockHelper.createUnlockIntent(context, title, desc)
                     if (intent != null) {
-                        launcher.launch(intent)
+                        val launched = runCatching { launcher.launch(intent) }.isSuccess
+                        if (!launched) {
+                            unlocked = true
+                        }
                     } else {
                         unlocked = true
                     }

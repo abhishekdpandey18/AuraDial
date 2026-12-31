@@ -323,7 +323,7 @@ class PowerToolsRepository(
     val notesCountFlow: Flow<Int> = callNoteDao.observeCount()
 
     fun observeNotesForNumber(rawNumber: String): Flow<List<CallNoteModel>> {
-        val normalized = PhoneNumberNormalizer.normalize(rawNumber)
+        val normalized = PhoneNumberNormalizer.normalize(rawNumber).ifEmpty { rawNumber.trim() }
         return callNoteDao.observeByNumber(normalized).map { list ->
             list.map {
                 CallNoteModel(

@@ -101,6 +101,8 @@ class AppContainer(context: Context) {
     val dualSimManager: DualSimManager = DualSimManager(appContext)
     val dtmfTonePlayer: DtmfTonePlayer = DtmfTonePlayer(appContext)
     val smartCallSensors: SmartCallSensors = SmartCallSensors(appContext)
+    val missedCallNotificationManager: com.example.core.telecom.MissedCallNotificationManager =
+        com.example.core.telecom.MissedCallNotificationManager(appContext)
 
     val isLowRamDevice: Boolean = runCatching {
         appContext.getSystemService(ActivityManager::class.java)?.isLowRamDevice ?: false

@@ -288,6 +288,7 @@
     <string name="speed_dial_pick_contact">Assign digit %1$d</string>
     <string name="speed_dial_assigned">Assigned %1$s to %2$d</string>
     <string name="speed_dial_cleared">Cleared slot %1$d</string>
+    <string name="speed_dial_change">Change</string>
 
     <!-- 10-Layer Zero-Clutter Settings -->
     <string name="settings_title">Customize</string>
@@ -409,6 +410,7 @@
     <string name="error_no_sms_app">No messaging app available</string>
     <string name="error_no_whatsapp">Unable to open WhatsApp</string>
     <string name="error_call_failed">Unable to place call</string>
+    <string name="error_no_app_available">No app available for this action</string>
     <string name="error_permission_rationale_title">Phone access needed</string>
     <string name="error_permission_rationale_body">AuraDial keeps all contacts and call history strictly offline.</string>
     <!-- Phase 3 Part 2: Contacts, Studio, Protection, Privacy, Analytics, Shortcuts & Diagnostics -->
@@ -429,6 +431,7 @@
     <string name="contacts_call_theme_assigned">Custom theme</string>
     <string name="contacts_fav_move_left">Move earlier</string>
     <string name="contacts_fav_move_right">Move later</string>
+    <string name="contacts_fav_reorder">Reorder favorites</string>
     <string name="contacts_sort_toggle">Sort: %1$s</string>
     <string name="contacts_sort_first">First</string>
     <string name="contacts_sort_last">Last</string>
@@ -482,7 +485,204 @@
     <string name="diag_perm_contacts">Contacts permission</string>
     <string name="diag_perm_call_log">Call log permission</string>
     <string name="diag_perm_call_phone">Call phone permission</string>
-    <string name="contacts_fav_reorder">Reorder</string>
-    <string name="speed_dial_change">Change</string>
-    <string name="error_no_app_available">No compatible app installed</string>
+
+    <!-- Batch 2: Pro Video/Photo Framing Studio & Contact Override Manager -->
+    <string name="studio_framing_title">Framing &amp; Color</string>
+    <string name="studio_reset_framing">Reset Framing</string>
+    <string name="studio_scale_mode">Scale Mode</string>
+    <string name="studio_scale_fill">Fill</string>
+    <string name="studio_scale_fit">Fit</string>
+    <string name="studio_scale_zoom">Zoom</string>
+    <string name="studio_scale_stretch">Stretch</string>
+    <string name="studio_zoom">Zoom</string>
+    <string name="studio_pan_x">Pan X</string>
+    <string name="studio_pan_y">Pan Y</string>
+    <string name="studio_rotate">Rotate</string>
+    <string name="studio_mirror">Mirror Flip</string>
+    <string name="studio_brightness">Brightness</string>
+    <string name="studio_contrast">Contrast</string>
+    <string name="studio_saturation">Saturation</string>
+    <string name="studio_video_speed">Video Speed</string>
+    <string name="studio_audio_mode">Video Audio</string>
+    <string name="studio_audio_mute">Mute</string>
+    <string name="studio_audio_soft">Soft 30%</string>
+    <string name="studio_audio_full">Full</string>
+    <string name="studio_loop_start">Loop Start</string>
+    <string name="studio_loop_end">Loop End</string>
+    <string name="studio_name_size">Name Size</string>
+    <string name="studio_name_pos">Name Position</string>
+    <string name="studio_pos_top">Top</string>
+    <string name="studio_pos_center">Center</string>
+    <string name="studio_pos_bottom">Bottom</string>
+    <string name="studio_pulse_ring">Pulse Ring</string>
+    <string name="studio_pulse_off">Off</string>
+    <string name="studio_pulse_subtle">Subtle</string>
+    <string name="studio_pulse_glow">Glow</string>
+    <string name="studio_pinch_hint">Pinch &amp; drag to frame</string>
+    <string name="studio_contact_screens">Contact Call Screens</string>
+    <string name="studio_assign_contact">Assign Contact</string>
+    <string name="studio_no_overrides">No contact call screens yet.</string>
+    <string name="studio_pick_contact">Select Contact</string>
+    <string name="studio_global_badge">Global</string>
+    <string name="studio_override_count">%1$d custom</string>
+    <string name="studio_bg_dark">Dark</string>
+    <string name="studio_bg_photo">Photo</string>
+    <string name="studio_bg_video">Video</string>
+
+    <!-- Batch 3: One UI Missed Call Notifications -->
+    <string name="missed_notif_channel_default">Missed Calls</string>
+    <string name="missed_notif_channel_double">Missed Calls (Double Vibe)</string>
+    <string name="missed_notif_channel_short">Missed Calls (Short Vibe)</string>
+    <string name="missed_notif_channel_silent">Missed Calls (Silent)</string>
+    <string name="missed_notif_channel_desc">Alerts for missed calls with quick actions</string>
+    <string name="missed_notif_title_single">Missed call</string>
+    <string name="missed_notif_title_multi">%1$d missed calls</string>
+    <string name="missed_notif_stealth_title">Missed call</string>
+    <string name="missed_notif_stealth_body">Open AuraDial to view</string>
+    <string name="missed_notif_group_summary">%1$d missed calls</string>
+    <string name="missed_notif_action_callback">Call back</string>
+    <string name="missed_notif_action_message">Message</string>
+    <string name="missed_notif_action_whatsapp">WhatsApp</string>
+    <string name="missed_notif_action_remind">Remind 15m</string>
+    <string name="missed_notif_section">Missed Call Alerts</string>
+    <string name="missed_notif_preset">Style Preset</string>
+    <string name="missed_notif_preset_classic">Classic</string>
+    <string name="missed_notif_preset_dark_pill">Dark Pill</string>
+    <string name="missed_notif_preset_amoled">AMOLED</string>
+    <string name="missed_notif_preset_glow">Accent Glow</string>
+    <string name="missed_notif_preset_compact">Compact</string>
+    <string name="missed_notif_preset_vip">VIP Card</string>
+    <string name="missed_notif_preset_stealth">Stealth</string>
+    <string name="missed_notif_avatar_shape">Avatar Shape</string>
+    <string name="missed_notif_accent">Accent</string>
+    <string name="missed_notif_accent_red">Red</string>
+    <string name="missed_notif_accent_app">App Accent</string>
+    <string name="missed_notif_accent_mono">Mono</string>
+    <string name="missed_notif_show_number">Show Number</string>
+    <string name="missed_notif_show_time">Show Time</string>
+    <string name="missed_notif_show_count">Count Badge</string>
+    <string name="missed_notif_actions">Actions (max 3)</string>
+    <string name="missed_notif_lock_privacy">Lock Privacy</string>
+    <string name="missed_notif_privacy_all">Show All</string>
+    <string name="missed_notif_privacy_name">Name Only</string>
+    <string name="missed_notif_privacy_hide">Hide</string>
+    <string name="missed_notif_group_multi">Group Alerts</string>
+    <string name="missed_notif_vibration">Vibration</string>
+    <string name="missed_notif_vibe_default">Default</string>
+    <string name="missed_notif_vibe_double">Double</string>
+    <string name="missed_notif_vibe_short">Short</string>
+    <string name="missed_notif_vibe_silent">Silent</string>
+    <string name="missed_notif_test_alert">Test Alert</string>
+    <string name="missed_notif_preview_unlocked">Unlocked</string>
+    <string name="missed_notif_preview_locked">Locked</string>
+    <string name="missed_notif_preview_caller">Alex Rivera</string>
+    <string name="missed_notif_preview_number">+1 555 014 8820</string>
+    <string name="missed_notif_preview_time">2m ago</string>
+    <string name="missed_notif_sent">Test alert sent</string>
+
+    <!-- Batch 4: Zero-Clutter Layer 1-10 Settings Labels -->
+    <string name="opt_font_family">Font Family</string>
+    <string name="opt_font_weight">Font Weight</string>
+    <string name="opt_border_width">Border Width</string>
+    <string name="opt_border_opacity">Border Opacity</string>
+    <string name="opt_dialog_radius">Dialog Radius</string>
+    <string name="opt_sheet_scrim">Sheet Scrim</string>
+    <string name="opt_icon_style">Icon Style</string>
+    <string name="opt_status_bar_tint">Status Bar</string>
+    <string name="opt_ripple">Ripple</string>
+    <string name="opt_high_contrast">High Contrast</string>
+
+    <string name="opt_keypad_spacing">Key Spacing</string>
+    <string name="opt_digit_weight">Digit Weight</string>
+    <string name="opt_sublabel_size">Sublabel Size</string>
+    <string name="opt_call_btn_shape">Call Button</string>
+    <string name="opt_call_btn_width">Button Width</string>
+    <string name="opt_input_size">Input Size</string>
+    <string name="opt_paste_chip">Paste Chip</string>
+    <string name="opt_hand_shift">Hand Shift</string>
+    <string name="opt_dtmf_duration">DTMF Length</string>
+    <string name="opt_mute_dtmf_silent">Mute in Silent</string>
+
+    <string name="opt_avatar_size">Avatar Size</string>
+    <string name="opt_date_dividers">Date Dividers</string>
+    <string name="opt_date_style">Date Style</string>
+    <string name="opt_missed_highlight">Missed Highlight</string>
+    <string name="opt_dir_icon">Direction Icon</string>
+    <string name="opt_duration_format">Duration Format</string>
+    <string name="opt_expand_anim">Expand Motion</string>
+    <string name="opt_inline_actions">Inline Actions</string>
+    <string name="opt_note_preview">Note Preview</string>
+    <string name="opt_auto_clear_badge">Auto-Clear Badge</string>
+
+    <string name="opt_deep_swipe">Deep Swipe</string>
+    <string name="opt_deep_threshold">Deep Threshold</string>
+    <string name="opt_right_color">Right Color</string>
+    <string name="opt_left_color">Left Color</string>
+    <string name="opt_swipe_icon_scale">Icon Scale</string>
+    <string name="opt_swipe_label">Swipe Label</string>
+    <string name="opt_flick_sensitivity">Flick Speed</string>
+    <string name="opt_swipe_collapse">Swipe Collapse</string>
+    <string name="opt_long_clear">Hold Clear</string>
+    <string name="opt_tap_scroll_top">Tap Scroll Top</string>
+
+    <string name="opt_header_height">Header Height</string>
+    <string name="opt_header_align">Title Align</string>
+    <string name="opt_header_subtitle">Header Subtitle</string>
+    <string name="opt_bar_height">Bar Height</string>
+    <string name="opt_bar_labels">Tab Labels</string>
+    <string name="opt_pill_margin">Pill Margin</string>
+    <string name="opt_tab_indicator">Tab Indicator</string>
+    <string name="opt_tab_transition">Tab Motion</string>
+    <string name="opt_header_search">Search Icon</string>
+    <string name="opt_show_stats_tab">Stats Tab</string>
+
+    <string name="opt_track_width">Track Width</string>
+    <string name="opt_bubble_shape">Bubble Shape</string>
+    <string name="opt_scroller_haptic">Scroller Tick</string>
+    <string name="opt_contact_count">Contact Count</string>
+    <string name="opt_hide_no_number">Hide Empty</string>
+    <string name="opt_fav_size">Fav Avatar</string>
+    <string name="opt_fav_labels">Fav Labels</string>
+    <string name="opt_search_highlight">Match Style</string>
+    <string name="opt_work_badge">Work Badge</string>
+
+    <string name="opt_sim1_color">SIM 1 Color</string>
+    <string name="opt_sim2_color">SIM 2 Color</string>
+    <string name="opt_vibe_connect">Vibe Connect</string>
+    <string name="opt_vibe_disconnect">Vibe End</string>
+    <string name="opt_proximity_off">Proximity Off</string>
+    <string name="opt_return_banner">Return Banner</string>
+    <string name="opt_postcall_delay">Sheet Delay</string>
+    <string name="opt_postcall_dismiss">Auto Dismiss</string>
+
+    <string name="opt_anim_speed">Motion Speed</string>
+    <string name="opt_low_ram_video">Video Fallback</string>
+    <string name="opt_auto_clean_media">Clean Media</string>
+    <string name="opt_frame_counter">Frame Counter</string>
+    <string name="diag_overlay_label">%1$.1f ms | %2$d slow</string>
+
+    <!-- Redesigned Grouped Settings Hub -->
+    <string name="settings_header_title">Settings</string>
+    <string name="settings_sec_display">DISPLAY &amp; CALL SCREEN</string>
+    <string name="settings_sec_dialer">DIALER &amp; HISTORY</string>
+    <string name="settings_sec_controls">CONTROLS &amp; ALERTS</string>
+    <string name="settings_sec_tools">SYSTEM &amp; TOOLS</string>
+    <string name="settings_appearance_title">Appearance</string>
+    <string name="settings_appearance_sub">Theme, colors, icons &amp; fonts</string>
+    <string name="settings_studio_sub">Video, framing &amp; per-contact</string>
+    <string name="settings_nav_sub">Tabs, bottom bar &amp; startup</string>
+    <string name="settings_keypad_sub">Layout, digits, T9 &amp; DTMF</string>
+    <string name="settings_recents_sub">Density, grouping &amp; badges</string>
+    <string name="settings_contacts_sub">Sorting, favorites &amp; scroller</string>
+    <string name="settings_swipe_sub">Actions, colors &amp; flick feel</string>
+    <string name="settings_sim_sub">Default SIM, sensors &amp; sheet</string>
+    <string name="settings_protection_title">Protection &amp; Alerts</string>
+    <string name="settings_protection_sub">Blocking, quiet &amp; missed calls</string>
+    <string name="settings_presets_sub">Themes, JSON backup &amp; reset</string>
+    <string name="settings_speed_dial_sub">Quick slots 2–9 assignments</string>
+    <string name="settings_insights_title">Call Insights</string>
+    <string name="settings_insights_sub">Talk time, trends &amp; top callers</string>
+    <string name="settings_blocklist_sub">Spam rules &amp; blocked log</string>
+    <string name="settings_diag_sub">Permissions, DB &amp; frame timing</string>
+    <string name="settings_no_matches">No matching settings</string>
 </resources>

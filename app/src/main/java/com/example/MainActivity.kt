@@ -222,7 +222,13 @@ class MainActivity : ComponentActivity() {
                 useDynamicColor = customization.useDynamicColor,
                 accentHex = customization.accentHex,
                 cardCornerRadiusDp = customization.cardCornerRadiusDp,
-                surfaceStyle = customization.surfaceStyle
+                surfaceStyle = customization.surfaceStyle,
+                fontFamily = customization.fontFamily,
+                cardBorderWidthDp = customization.cardBorderWidthDp,
+                cardBorderOpacityPercent = customization.cardBorderOpacityPercent,
+                dialogCornerRadiusDp = customization.dialogCornerRadiusDp,
+                sheetScrimOpacityPercent = customization.sheetScrimOpacityPercent,
+                highContrastOutlines = customization.highContrastOutlines
             ) {
                 OneDialAppRoot(
                     container = app.container,
@@ -345,7 +351,7 @@ private fun OneDialAppRoot(
 
     val postCallSummary by SimulatedCallController.postCallSummary.collectAsStateWithLifecycle()
 
-    val visibleTabs = remember(customization.tabOrder, customization.hiddenTabs) {
+    val visibleTabs = remember(customization.tabOrder, customization.hiddenTabs, customization.showStatsTab) {
         customization.visibleTabsInOrder().mapNotNull { ALL_TOP_TABS[it] }
     }
 
@@ -491,12 +497,18 @@ private fun OneDialAppRoot(
 
     val navigateToTab: (TopTab) -> Unit = { tab ->
         if (currentRoute == tab.route) {
-            when (tab.id) {
-                DialerTabId.RECENTS -> recentsScrollTopTrigger++
-                DialerTabId.CONTACTS -> contactsScrollTopTrigger++
-                else -> Unit
+            if (customization.tapActiveTabScrollTop) {
+                when (tab.id) {
+                    DialerTabId.RECENTS -> recentsScrollTopTrigger++
+                    DialerTabId.CONTACTS -> contactsScrollTopTrigger++
+                    else -> Unit
+                }
             }
         } else {
+            if (tab.id == DialerTabId.RECENTS && customization.autoClearMissedBadge) {
+                dismissedMissedCount = rawMissedCount
+                container.missedCallNotificationManager.cancelAll()
+            }
             scope.launch {
                 container.customizationRepository.update { it.copy(lastUsedTab = tab.id) }
             }
@@ -569,6 +581,8 @@ private fun OneDialAppRoot(
                         tabs = visibleTabs,
                         currentRoute = currentRoute,
                         style = customization.bottomBarStyle,
+                        labelMode = customization.bottomBarLabels,
+                        pillMarginDp = customization.floatingPillMarginDp,
                         missedBadgeCount = missedBadgeCount,
                         onSelectTab = navigateToTab
                     )
@@ -607,37 +621,45 @@ private fun OneDialAppRoot(
                     val liveCall by com.example.core.telecom.CallStateHolder.callState.collectAsStateWithLifecycle()
                     Column(modifier = Modifier.fillMaxSize()) {
                         if (liveCall.hasCall) {
-                            Surface(
-                                color = com.example.ui.theme.OneDialThemeTokens.colors.callGreen,
+                            val isPillBanner = customization.returnBannerStyle == com.example.core.domain.ReturnBannerStyle.PILL
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable {
-                                        runCatching {
-                                            context.startActivity(
-                                                Intent(context, com.example.feature.incall.InCallActivity::class.java)
-                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                                            )
-                                        }
-                                    }
-                                    .testTag("return_to_call_banner")
+                                    .padding(horizontal = if (isPillBanner) 16.dp else 0.dp, vertical = if (isPillBanner) 4.dp else 0.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
+                                Surface(
+                                    color = com.example.ui.theme.OneDialThemeTokens.colors.callGreen,
+                                    shape = if (isPillBanner) RoundedCornerShape(50.dp) else RoundedCornerShape(0.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            runCatching {
+                                                context.startActivity(
+                                                    Intent(context, com.example.feature.incall.InCallActivity::class.java)
+                                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                                                )
+                                            }
+                                        }
+                                        .testTag("return_to_call_banner")
                                 ) {
-                                    Icon(
-                                        imageVector = OneDialIcons.vector(OneDialIcons.PhoneInTalk),
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = stringResource(R.string.incall_return_banner),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = Color.White
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = OneDialIcons.vector(OneDialIcons.PhoneInTalk),
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = stringResource(R.string.incall_return_banner),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = Color.White
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -649,9 +671,12 @@ private fun OneDialAppRoot(
                             }
 
                             // Keep top 3 primary tabs mounted in memory for instant 0ms switches & preserved scroll states.
+                            val tabSlide = if (customization.tabTransitionStyle == com.example.core.domain.TabTransitionStyle.SLIDE) slidePx else 0f
                             PersistentPrimaryTabLayer(
                                 active = activePrimaryRoute == Routes.KEYPAD,
-                                slideOffsetPx = -slidePx
+                                slideOffsetPx = -tabSlide,
+                                speedMode = customization.animationSpeed,
+                                transitionStyle = customization.tabTransitionStyle
                             ) {
                                 KeypadScreen(
                                     viewModel = keypadViewModel,
@@ -667,12 +692,17 @@ private fun OneDialAppRoot(
 
                             PersistentPrimaryTabLayer(
                                 active = activePrimaryRoute == Routes.RECENTS,
-                                slideOffsetPx = slidePx * 0.5f
+                                slideOffsetPx = tabSlide * 0.5f,
+                                speedMode = customization.animationSpeed,
+                                transitionStyle = customization.tabTransitionStyle
                             ) {
                                 RecentsScreen(
                                     viewModel = recentsViewModel,
                                     scrollToTopTrigger = recentsScrollTopTrigger,
-                                    onClearMissedBadge = { dismissedMissedCount = rawMissedCount },
+                                    onClearMissedBadge = {
+                                        dismissedMissedCount = rawMissedCount
+                                        container.missedCallNotificationManager.cancelAll()
+                                    },
                                     onRequestPermissions = { showPermissionRationale = true },
                                     onShowUndoSnackbar = showUndoMessage,
                                     onShowSnackbar = showMessage,
@@ -689,7 +719,9 @@ private fun OneDialAppRoot(
 
                             PersistentPrimaryTabLayer(
                                 active = activePrimaryRoute == Routes.CONTACTS,
-                                slideOffsetPx = slidePx
+                                slideOffsetPx = tabSlide,
+                                speedMode = customization.animationSpeed,
+                                transitionStyle = customization.tabTransitionStyle
                             ) {
                                 ContactsScreen(
                                     viewModel = contactsViewModel,
@@ -784,6 +816,8 @@ private fun OneDialAppRoot(
                                         navController.navigate(Routes.CALLER_STUDIO)
                                     },
                                     onOpenSpeedDial = { navController.navigate(Routes.SPEED_DIAL) },
+                                    onOpenInsights = { navController.navigate(Routes.STATS) },
+                                    onOpenBlocklist = { navController.navigate(Routes.BLOCKLIST) },
                                     onOpenDiagnostics = { navController.navigate(Routes.DIAGNOSTICS) }
                                 )
                             }
@@ -844,6 +878,25 @@ private fun OneDialAppRoot(
                                     onBack = onBack
                                 )
                             }
+                        }
+                    }
+                    if (customization.showDiagnosticsFrameCounter) {
+                        val lastMs by container.slowFrameTracker.lastFrameMs.collectAsStateWithLifecycle()
+                        val slowCnt by container.slowFrameTracker.slowFrameCount.collectAsStateWithLifecycle()
+                        Surface(
+                            color = Color.Black.copy(alpha = 0.72f),
+                            shape = RoundedCornerShape(50.dp),
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 6.dp, end = 12.dp)
+                                .zIndex(10f)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.diag_overlay_label, lastMs, slowCnt),
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
                         }
                     }
                 }
@@ -930,16 +983,19 @@ private fun OneDialAppRoot(
 private fun PersistentPrimaryTabLayer(
     active: Boolean,
     slideOffsetPx: Float,
+    speedMode: com.example.core.domain.AnimationSpeedMode = com.example.core.domain.AnimationSpeedMode.NORMAL,
+    transitionStyle: com.example.core.domain.TabTransitionStyle = com.example.core.domain.TabTransitionStyle.SLIDE,
     content: @Composable () -> Unit
 ) {
+    val tabSpec = OneDialMotion.tabTweenFor(speedMode, transitionStyle)
     val alpha by animateFloatAsState(
         targetValue = if (active) 1f else 0f,
-        animationSpec = OneDialMotion.tabTween(),
+        animationSpec = tabSpec,
         label = "primary_tab_alpha"
     )
     val shiftX by animateFloatAsState(
         targetValue = if (active) 0f else slideOffsetPx,
-        animationSpec = OneDialMotion.tabTween(),
+        animationSpec = tabSpec,
         label = "primary_tab_shift"
     )
     Box(
@@ -1048,9 +1104,13 @@ private fun AdaptiveBottomBar(
     tabs: List<TopTab>,
     currentRoute: String,
     style: BottomBarStyle,
+    labelMode: com.example.core.domain.BottomBarLabelMode = com.example.core.domain.BottomBarLabelMode.ALWAYS,
+    pillMarginDp: Int = 16,
     missedBadgeCount: Int,
     onSelectTab: (TopTab) -> Unit
 ) {
+    val showAllLabels = labelMode == com.example.core.domain.BottomBarLabelMode.ALWAYS
+    val showSelectedLabel = labelMode == com.example.core.domain.BottomBarLabelMode.SELECTED
     when (style) {
         BottomBarStyle.DOCKED -> {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
@@ -1060,6 +1120,7 @@ private fun AdaptiveBottomBar(
                     NavigationBarItem(
                         selected = selected,
                         onClick = { onSelectTab(tab) },
+                        alwaysShowLabel = showAllLabels,
                         icon = {
                             TabIconWithBadge(
                                 tab = tab,
@@ -1068,7 +1129,9 @@ private fun AdaptiveBottomBar(
                                 missedBadgeCount = if (tab.id == DialerTabId.RECENTS) missedBadgeCount else 0
                             )
                         },
-                        label = { Text(label) },
+                        label = if (showAllLabels || (showSelectedLabel && selected)) {
+                            { Text(label) }
+                        } else null,
                         modifier = Modifier.testTag("nav_tab_${tab.route}")
                     )
                 }
@@ -1079,7 +1142,7 @@ private fun AdaptiveBottomBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                    .padding(horizontal = pillMarginDp.coerceIn(8, 28).dp, vertical = 10.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Surface(

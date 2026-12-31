@@ -81,9 +81,14 @@ class CallNotificationManager(private val context: Context) {
             return Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.sym_action_call)
                 .setContentIntent(contentPending)
-                .setFullScreenIntent(contentPending, isRinging)
+                .apply {
+                    if (isRinging) {
+                        setFullScreenIntent(contentPending, true)
+                    }
+                }
                 .setStyle(style)
                 .setOngoing(true)
+                .setAutoCancel(false)
                 .setCategory(Notification.CATEGORY_CALL)
                 .build()
         }
@@ -97,8 +102,13 @@ class CallNotificationManager(private val context: Context) {
                 )
             )
             .setContentIntent(contentPending)
-            .setFullScreenIntent(contentPending, isRinging)
+            .apply {
+                if (isRinging) {
+                    setFullScreenIntent(contentPending, true)
+                }
+            }
             .setOngoing(true)
+            .setAutoCancel(false)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .addAction(0, context.getString(R.string.incall_end), hangupPending)
             .build()

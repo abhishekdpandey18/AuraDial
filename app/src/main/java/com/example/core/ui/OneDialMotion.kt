@@ -41,6 +41,25 @@ object OneDialMotion {
         easing = FastOutSlowInEasing
     )
 
+    fun tabTweenFor(
+        speedMode: com.example.core.domain.AnimationSpeedMode,
+        style: com.example.core.domain.TabTransitionStyle = com.example.core.domain.TabTransitionStyle.SLIDE
+    ): TweenSpec<Float> {
+        if (style == com.example.core.domain.TabTransitionStyle.INSTANT || speedMode == com.example.core.domain.AnimationSpeedMode.OFF) {
+            return tween(durationMillis = 0)
+        }
+        val mult = when (speedMode) {
+            com.example.core.domain.AnimationSpeedMode.HALF -> 0.5f
+            com.example.core.domain.AnimationSpeedMode.NORMAL -> 1.0f
+            com.example.core.domain.AnimationSpeedMode.SLOW -> 1.5f
+            com.example.core.domain.AnimationSpeedMode.OFF -> 0f
+        }
+        return tween(
+            durationMillis = (TAB_TRANSITION_MILLIS * mult).toInt().coerceAtLeast(1),
+            easing = FastOutSlowInEasing
+        )
+    }
+
     fun <T> videoFadeTween(): TweenSpec<T> = tween(
         durationMillis = VIDEO_CROSSFADE_MILLIS,
         easing = FastOutSlowInEasing

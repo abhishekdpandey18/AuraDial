@@ -118,6 +118,10 @@ fun LayerDetailScreen(
     val failedTemplate = stringResource(R.string.settings_backup_failed)
     val presetAppliedTemplate = stringResource(R.string.settings_preset_applied)
     val presetSavedMsg = stringResource(R.string.settings_preset_saved)
+    val testAlertSentMsg = stringResource(R.string.missed_notif_sent)
+    val updateState: ((DialerCustomizationState) -> DialerCustomizationState) -> Unit = { transform ->
+        scope.launch { container.customizationRepository.update(transform) }
+    }
 
     LaunchedEffect(layer) {
         if (layer == CustomizationLayer.PROTECTION) {
@@ -268,6 +272,7 @@ fun LayerDetailScreen(
                             onSelect = { s -> scope.launch { container.customizationRepository.update { it.copy(surfaceStyle = s) } } }
                         )
                     }
+                    themeExtraControls(state = state, onUpdate = updateState)
                 }
 
                 CustomizationLayer.KEYPAD -> {
@@ -336,6 +341,7 @@ fun LayerDetailScreen(
                             onSelect = { v -> scope.launch { container.customizationRepository.update { it.copy(hapticStrength = v) } } }
                         )
                     }
+                    keypadExtraControls(state = state, onUpdate = updateState)
                 }
 
                 CustomizationLayer.RECENTS -> {
@@ -408,6 +414,7 @@ fun LayerDetailScreen(
                             onSelect = { v -> scope.launch { container.customizationRepository.update { it.copy(recentsTapAction = v) } } }
                         )
                     }
+                    recentsExtraControls(state = state, onUpdate = updateState)
                 }
 
                 CustomizationLayer.SWIPE -> {
@@ -452,6 +459,7 @@ fun LayerDetailScreen(
                             onChange = { v -> scope.launch { container.customizationRepository.update { it.copy(confirmBeforeSwipeCall = v) } } }
                         )
                     }
+                    swipeExtraControls(state = state, onUpdate = updateState)
                 }
 
                 CustomizationLayer.NAVIGATION -> {
@@ -566,6 +574,7 @@ fun LayerDetailScreen(
                             }
                         }
                     }
+                    navigationExtraControls(state = state, onUpdate = updateState)
                 }
 
                 CustomizationLayer.CONTACTS -> {
@@ -610,6 +619,7 @@ fun LayerDetailScreen(
                             onChange = { v -> scope.launch { container.customizationRepository.update { it.copy(showIceBanner = v) } } }
                         )
                     }
+                    contactsExtraControls(state = state, onUpdate = updateState)
                 }
 
                 CustomizationLayer.SIM_BEHAVIOR -> {
@@ -700,6 +710,7 @@ fun LayerDetailScreen(
                             }
                         }
                     }
+                    simExtraControls(state = state, onUpdate = updateState)
                 }
 
                 CustomizationLayer.PROTECTION -> {
@@ -834,6 +845,14 @@ fun LayerDetailScreen(
                             }
                         }
                     }
+                    missedCallNotificationSection(
+                        state = state,
+                        onUpdate = updateState,
+                        onSendTestAlert = {
+                            container.missedCallNotificationManager.showTestPreview(state)
+                            onShowSnackbar(testAlertSentMsg)
+                        }
+                    )
                 }
 
                 CustomizationLayer.PRESETS -> {
@@ -942,6 +961,7 @@ fun LayerDetailScreen(
                             Text(stringResource(R.string.settings_reset_all))
                         }
                     }
+                    presetsExtraControls(state = state, onUpdate = updateState)
                 }
 
                 CustomizationLayer.CALLER_STUDIO -> Unit

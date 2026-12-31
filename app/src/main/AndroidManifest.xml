@@ -80,6 +80,7 @@
             android:launchMode="singleTask"
             android:showOnLockScreen="true"
             android:showWhenLocked="true"
+            android:taskAffinity=""
             android:theme="@style/Theme.OneDial.InCall"
             android:turnScreenOn="true" />
 
@@ -107,6 +108,10 @@
 
         <receiver
             android:name=".core.telecom.CallbackReminderReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".core.telecom.MissedCallActionReceiver"
             android:exported="false" />
 
         <provider
